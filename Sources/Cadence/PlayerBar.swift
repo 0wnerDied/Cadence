@@ -8,6 +8,14 @@ struct PlayerBar: View {
   @Environment(Player.self) private var player
   @State private var priorVolume: Double = 1
 
+  private var repeatHelp: LocalizedStringKey {
+    switch player.loop {
+    case .off: "Repeat All"
+    case .queue: "Repeat One"
+    case .track: "Turn Off Repeat"
+    }
+  }
+
   var body: some View {
     @Bindable var player = player
     VStack(spacing: 0) {
@@ -41,19 +49,22 @@ struct PlayerBar: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .help("\(current.title)\n\(current.artist)")
             .contextMenu { TrackMenu(track: current) }
             Heart(track: current)
           } else {
             Text("Not Playing").foregroundStyle(.secondary)
           }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 226, maxWidth: .infinity, alignment: .leading)
         VStack(spacing: 4) {
-          HStack(spacing: 22) {
+          HStack(spacing: 12) {
             Button("Shuffle", systemImage: "shuffle") { player.shuffle.toggle() }
               .foregroundStyle(player.shuffle ? palette.accent : .secondary)
+              .help(player.shuffle ? "Turn Off Shuffle" : "Shuffle")
             Button("Previous", systemImage: "backward.fill") { player.previous() }
               .font(.system(size: 18))
+              .help("Previous")
             Button {
               player.toggle()
             } label: {
@@ -68,8 +79,10 @@ struct PlayerBar: View {
               }.frame(width: 38, height: 38)
             }.accessibilityLabel(player.active ? "Pause" : "Play")
               .help(player.active ? "Pause" : "Play")
+              .buttonStyle(.plain)
             Button("Next", systemImage: "forward.fill") { player.next() }
               .font(.system(size: 18))
+              .help("Next")
               .disabled(!player.canAdvance)
             Button("Repeat", systemImage: player.loop == .track ? "repeat.1" : "repeat") {
               switch player.loop {
@@ -79,20 +92,25 @@ struct PlayerBar: View {
               }
             }
             .foregroundStyle(player.loop == .off ? Color.secondary : palette.accent)
+            .help(repeatHelp)
           }.font(.system(size: 15, weight: .medium))
+            .buttonStyle(TransportStyle())
           ProgressControl()
         }
         .frame(minWidth: 300, idealWidth: 430, maxWidth: 550)
         .disabled(player.current == nil)
-        HStack(spacing: 14) {
+        HStack(spacing: 8) {
           Button("Lyrics", systemImage: "quote.bubble") { workspace.toggle(.lyrics) }
             .foregroundStyle(workspace.panel == .lyrics ? palette.accent : .primary)
+            .help("Lyrics")
           Button("Queue", systemImage: "list.bullet") { workspace.toggle(.queue) }
             .foregroundStyle(workspace.panel == .queue ? palette.accent : .primary)
+            .help("Queue")
           Divider().frame(height: 20)
           HStack(spacing: 5) {
             Button(
-              "Mute", systemImage: player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill"
+              player.volume == 0 ? "Unmute" : "Mute",
+              systemImage: player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill"
             ) {
               if player.volume == 0 {
                 player.volume = priorVolume
@@ -101,18 +119,44 @@ struct PlayerBar: View {
                 player.volume = 0
               }
             }
+            .help(player.volume == 0 ? "Unmute" : "Mute")
             Slider(value: $player.volume, in: 0...1).controlSize(.small).frame(width: 85)
               .accessibilityLabel("Volume")
           }
         }
         .font(.system(size: 15, weight: .medium))
-        .frame(minWidth: 210, maxWidth: .infinity, alignment: .trailing)
+        .buttonStyle(TransportStyle())
+        .frame(minWidth: 226, maxWidth: .infinity, alignment: .trailing)
       }
       .padding(.horizontal, 24)
       .frame(height: palette.theme == .material ? 92 : 84)
       .buttonStyle(.plain).labelStyle(.iconOnly)
     }
     .background(palette.base)
+  }
+}
+
+private struct TransportStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    Face(configuration: configuration)
+  }
+
+  private struct Face: View {
+    let configuration: ButtonStyle.Configuration
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    var body: some View {
+      configuration.label
+        .frame(width: 32, height: 32)
+        .contentShape(Rectangle())
+        .background(
+          Color.primary.opacity(configuration.isPressed ? 0.14 : hovering && enabled ? 0.07 : 0),
+          in: RoundedRectangle(cornerRadius: 8)
+        )
+        .opacity(enabled ? 1 : 0.4)
+        .onHover { hovering = $0 }
+    }
   }
 }
 
@@ -126,6 +170,7 @@ private struct ProgressControl: View {
     let maxTime = max(1, timeline.duration)
     HStack(spacing: 8) {
       Text(timeString(Int(draft ?? timeline.elapsed)))
+        .frame(width: maxTime >= 3600 ? 52 : 36, alignment: .trailing)
       Slider(
         value: Binding(get: { min(maxTime, draft ?? timeline.elapsed) }, set: { draft = $0 }),
         in: 0...maxTime,
@@ -143,6 +188,7 @@ private struct ProgressControl: View {
       .controlSize(.small)
       .accessibilityLabel("Position")
       Text(timeString(Int(timeline.duration)))
+        .frame(width: maxTime >= 3600 ? 52 : 36, alignment: .leading)
     }
     .onChange(of: player.current?.id) { _, _ in
       draft = nil
@@ -160,6 +206,7 @@ struct Inspector: View {
   @State private var failed: String?
   @State private var loading = false
   @State private var clearing = false
+  @State private var lyricRequest = UUID()
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -188,6 +235,7 @@ struct Inspector: View {
                 ProgressView().controlSize(.small)
               } else if let failed {
                 Text(verbatim: failed).foregroundStyle(.secondary)
+                Button("Retry") { lyricRequest = UUID() }
               } else if let lyrics {
                 Text(verbatim: lyrics).textSelection(.enabled).font(.title3.weight(.medium))
                   .lineSpacing(8)
@@ -196,8 +244,7 @@ struct Inspector: View {
               }
             }.frame(maxWidth: .infinity, alignment: .leading).padding()
           }
-          .id(track.id)
-          .task(id: track.id) {
+          .task(id: lyricRequest) {
             loading = true
             lyrics = nil
             failed = nil
@@ -209,6 +256,7 @@ struct Inspector: View {
             }
             if !Task.isCancelled { loading = false }
           }
+          .id(track.id)
         } else {
           ScrollViewReader { reader in
             ScrollView {

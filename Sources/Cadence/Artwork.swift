@@ -63,6 +63,7 @@ struct Artwork: View {
   let url: URL?
   let size: CGFloat
   var round = false
+  var showNote = true
   @State private var loaded: (Cover, CGImage)?
 
   var body: some View {
@@ -81,7 +82,10 @@ struct Artwork: View {
               loaded = (cover, image)
             }
           }
-        Image(systemName: "music.note").font(.system(size: size * 0.33)).foregroundStyle(.tertiary)
+        if showNote {
+          Image(systemName: "music.note").font(.system(size: size * 0.33)).foregroundStyle(
+            .tertiary)
+        }
       }
     }
     .frame(width: size, height: size)

@@ -44,6 +44,15 @@
 "Refresh" = "刷新";
 "Remove from Queue" = "从队列移除";
 "Repeat" = "循环播放";
+"Repeat All" = "列表循环";
+"Repeat One" = "单曲循环";
+"Turn Off Repeat" = "关闭循环";
+"Turn Off Shuffle" = "关闭随机播放";
+"Unmute" = "取消静音";
+"Skip Back 10 Seconds" = "快退 10 秒";
+"Skip Forward 10 Seconds" = "快进 10 秒";
+"Volume Up" = "调高音量";
+"Volume Down" = "调低音量";
 "Retry" = "重试";
 "Search YouTube Music" = "搜索 YouTube Music";
 "Search" = "搜索";

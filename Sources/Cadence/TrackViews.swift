@@ -97,7 +97,7 @@ struct TrackRow: View {
     HStack(spacing: 6) {
       Button(action: action) {
         HStack(spacing: 11) {
-          Artwork(url: track.artwork, size: size)
+          Artwork(url: track.artwork, size: size, showNote: !hovered && !current)
             .overlay {
               if hovered || current {
                 RoundedRectangle(cornerRadius: min(palette.theme.radius, size * 0.19))
