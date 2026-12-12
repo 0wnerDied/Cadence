@@ -1,24 +1,32 @@
 import Music
 import SwiftUI
 
-struct AccountPlaylist: View {
+struct LibraryFeedView: View {
   private enum Phase: Equatable {
     case loading(Int)
     case ready(next: Int?)
     case failed(String)
   }
 
-  let link: CollectionLink
+  let source: LibraryFeed
   @Environment(Workspace.self) private var workspace
-  @State private var reader = PlaylistReader()
+  @State private var reader = LibraryReader()
   @State private var tracks: [Track] = []
+  @State private var collections: [CollectionLink] = []
   @State private var phase: Phase = .loading(0)
 
   var body: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 26) {
-        CollectionHeader(link: link) {
-          if !tracks.isEmpty { PlayActions(tracks: tracks) }
+        if case .playlist(let link) = source {
+          CollectionHeader(link: link) {
+            if !tracks.isEmpty { PlayActions(tracks: tracks) }
+          }
+        } else if !tracks.isEmpty {
+          PlayActions(tracks: tracks)
+        }
+        if !collections.isEmpty {
+          LibraryGrid(links: collections)
         }
         if !tracks.isEmpty { TrackList(tracks: tracks) }
         switch phase {
@@ -27,8 +35,8 @@ struct AccountPlaylist: View {
         case .ready(let next):
           if let next {
             Color.clear.frame(height: 1).id(next).onAppear { phase = .loading(next) }
-          } else if tracks.isEmpty {
-            ContentUnavailableView("No songs found", systemImage: "music.note.list")
+          } else if tracks.isEmpty && collections.isEmpty {
+            ContentUnavailableView("Nothing saved here yet", systemImage: "music.note.list")
               .frame(height: 240)
           }
         case .failed(let message):
@@ -39,14 +47,20 @@ struct AccountPlaylist: View {
           .frame(maxWidth: .infinity).padding(.vertical, 32)
         }
       }
-      .padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 32)
+      .padding(.horizontal, source.isPlaylist ? 28 : 0).padding(.top, source.isPlaylist ? 24 : 0)
+      .padding(.bottom, 32)
     }
     .task(id: phase) {
       guard case .loading(let start) = phase else { return }
       do {
-        let batch = try await reader.read(link, from: start, store: workspace.account.store)
+        let batch = try await reader.read(source, from: start, store: workspace.account.store)
         try Task.checkCancellation()
-        tracks.append(contentsOf: batch.tracks)
+        switch batch.items {
+        case .tracks(let songs): tracks.append(contentsOf: songs)
+        case .collections(let links):
+          var seen = Set(collections.map(\.browse))
+          collections.append(contentsOf: links.filter { seen.insert($0.browse).inserted })
+        }
         phase = .ready(next: batch.next)
       } catch {
         guard !Task.isCancelled else { return }

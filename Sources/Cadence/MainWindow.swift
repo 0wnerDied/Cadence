@@ -25,7 +25,7 @@ struct MainWindow: View {
           case .accountPlaylist(let browse):
             if let link = workspace.account.profile?.playlists.first(where: { $0.browse == browse })
             {
-              AccountPlaylist(link: link).id(browse).id(workspace.reload)
+              LibraryFeedView(source: .playlist(link)).id(browse).id(workspace.reload)
             } else {
               AccountView()
             }

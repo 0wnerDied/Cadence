@@ -65,6 +65,7 @@ enum Panel: String, Identifiable {
     account.disconnected = { [weak player] in player?.disconnectAccount() }
   }
   var route: Route = .section(.home)
+  var librarySection = LibrarySection.playlists
   var path: [Route] = []
   var ahead: [Route] = []
   var search = ""

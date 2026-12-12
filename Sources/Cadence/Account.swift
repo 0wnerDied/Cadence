@@ -100,11 +100,46 @@ import WebKit
   }
 }
 
+enum LibrarySection: CaseIterable {
+  case playlists, songs, albums, artists
+  var title: LocalizedStringKey {
+    switch self {
+    case .playlists: "Playlists"
+    case .songs: "Songs"
+    case .albums: "Albums"
+    case .artists: "Artists"
+    }
+  }
+  var feed: LibraryFeed? {
+    switch self {
+    case .playlists: nil
+    case .songs: .songs
+    case .albums: .albums
+    case .artists: .artists
+    }
+  }
+}
+
+struct LibraryGrid: View {
+  let links: [CollectionLink]
+  var body: some View {
+    LazyVGrid(
+      columns: [GridItem(.adaptive(minimum: 180), spacing: 16, alignment: .top)],
+      spacing: 22
+    ) {
+      ForEach(links, id: \.browse) { link in
+        CollectionTile(link: link, size: 180)
+      }
+    }
+  }
+}
+
 struct AccountView: View {
   @Environment(Workspace.self) private var workspace
   @State private var confirm = false
 
   var body: some View {
+    @Bindable var workspace = workspace
     let account = workspace.account
     VStack(spacing: 20) {
       if account.canSignOut {
@@ -119,8 +154,14 @@ struct AccountView: View {
           }
           Spacer()
           if account.connected {
-            Button("Refresh", systemImage: "arrow.clockwise") { account.refresh() }
-              .disabled(account.refreshing)
+            Button("Refresh", systemImage: "arrow.clockwise") {
+              if workspace.librarySection == .playlists {
+                account.refresh()
+              } else {
+                workspace.refresh()
+              }
+            }
+            .disabled(account.refreshing)
           }
           Button("Sign Out") { confirm = true }
             .confirmationDialog("Remove this Mac’s Cadence web sign-in?", isPresented: $confirm) {
@@ -134,19 +175,19 @@ struct AccountView: View {
         if let error = account.error {
           Text(verbatim: error.localizedDescription).foregroundStyle(.secondary)
         }
-        if profile.playlists.isEmpty {
+        Picker("Library", selection: $workspace.librarySection) {
+          ForEach(LibrarySection.allCases, id: \.self) { section in Text(section.title).tag(section)
+          }
+        }.pickerStyle(.segmented).labelsHidden().fixedSize()
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if let feed = workspace.librarySection.feed {
+          LibraryFeedView(source: feed).id(feed).id(workspace.reload)
+        } else if profile.playlists.isEmpty {
           ContentUnavailableView("No playlists found", systemImage: "music.note.list")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           ScrollView {
-            LazyVGrid(
-              columns: [GridItem(.adaptive(minimum: 180), spacing: 16, alignment: .top)],
-              spacing: 22
-            ) {
-              ForEach(profile.playlists, id: \.browse) { link in
-                CollectionTile(link: link, size: 180)
-              }
-            }
+            LibraryGrid(links: profile.playlists)
           }
         }
       } else {

@@ -140,6 +140,17 @@ public enum MusicError: LocalizedError {
 }
 
 extension CollectionLink {
+  public static func libraryItem(id: String, title: String, subtitle: String, image: String?)
+    -> CollectionLink?
+  {
+    guard id.hasPrefix("UC") || id.hasPrefix("MPRE"), (3...128).contains(id.utf8.count),
+      id.utf8.allSatisfy({ $0.isVideoIDByte }), !title.isEmpty, title.utf8.count <= 2048,
+      subtitle.utf8.count <= 2048
+    else { return nil }
+    return CollectionLink(
+      browse: Browse(id), title: title, subtitle: subtitle, artwork: image.flatMap(artworkURL))
+  }
+
   public var playlistURL: URL? {
     guard browse.id.hasPrefix("VL"), browse.id.count > 2 else { return nil }
     var url = URLComponents(string: "https://music.youtube.com/playlist")
