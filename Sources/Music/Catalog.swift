@@ -199,7 +199,7 @@ enum Catalog {
       duration: time.flatMap(seconds), artistLink: artists.first, albumLink: album)
   }
 
-  private static func seconds(_ value: String) -> Int? {
+  static func seconds(_ value: String) -> Int? {
     let parts = value.split(separator: ":", omittingEmptySubsequences: false)
     guard (2...3).contains(parts.count) else { return nil }
     var seconds = 0

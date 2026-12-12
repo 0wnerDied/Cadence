@@ -28,15 +28,18 @@ public struct Track: Identifiable, Hashable, Codable, Sendable {
   public let artistLink: CollectionLink?
   public let albumLink: CollectionLink?
 
-  public static func nowPlaying(id: String, title: String, artist: String, image: String?) -> Track?
-  {
+  public static func fromMusicPage(
+    id: String, title: String, artist: String, image: String?, album: String? = nil,
+    time: String? = nil
+  ) -> Track? {
     guard id.utf8.count == 11, id.utf8.allSatisfy({ $0.isVideoIDByte }),
-      !title.isEmpty, title.utf8.count <= 2048, artist.utf8.count <= 2048
+      !title.isEmpty, title.utf8.count <= 2048, artist.utf8.count <= 2048,
+      (album?.utf8.count ?? 0) <= 2048
     else { return nil }
     return Track(
-      id: id, title: title, artist: artist, album: nil,
-      artwork: image.flatMap(CollectionLink.artworkURL), duration: nil, artistLink: nil,
-      albumLink: nil)
+      id: id, title: title, artist: artist, album: album?.isEmpty == true ? nil : album,
+      artwork: image.flatMap(CollectionLink.artworkURL), duration: time.flatMap(Catalog.seconds),
+      artistLink: nil, albumLink: nil)
   }
 
   public var shareURL: URL? {

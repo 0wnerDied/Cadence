@@ -2,6 +2,29 @@ import Music
 import Playback
 import SwiftUI
 
+struct CollectionHeader<Actions: View>: View {
+  let link: CollectionLink
+  var artwork: URL?
+  var subtitle: String?
+  @ViewBuilder let actions: () -> Actions
+
+  var body: some View {
+    HStack(spacing: 22) {
+      if let image = artwork ?? link.artwork {
+        Artwork(url: image, size: 168, round: link.isArtist)
+      }
+      VStack(alignment: .leading, spacing: 10) {
+        Text(verbatim: link.title).font(.largeTitle.bold()).lineLimit(2)
+        let detail = subtitle ?? link.subtitle
+        if !detail.isEmpty {
+          Text(verbatim: detail).foregroundStyle(.secondary).lineLimit(2)
+        }
+        actions().padding(.top, 6)
+      }
+    }
+  }
+}
+
 struct CollectionTile: View {
   @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace

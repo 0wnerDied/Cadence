@@ -20,6 +20,13 @@ struct MainWindow: View {
         Group {
           switch workspace.route {
           case .section(.account): AccountView()
+          case .accountPlaylist(let browse):
+            if let link = workspace.account.profile?.playlists.first(where: { $0.browse == browse })
+            {
+              AccountPlaylist(link: link).id(browse).id(workspace.reload)
+            } else {
+              AccountView()
+            }
           case .section(.favorites): LocalTracks(favorites: true)
           case .section(.history): LocalTracks(favorites: false)
           default:
@@ -202,7 +209,7 @@ private struct Header: View {
       HStack(spacing: 14) {
         Button("Refresh", systemImage: "arrow.clockwise") { workspace.refresh() }
           .frame(width: 28, height: 32)
-          .disabled(workspace.route.request == nil)
+          .disabled(!workspace.route.canRefresh)
           .help("Refresh")
         Divider().frame(height: 16)
         AppearanceMenus()

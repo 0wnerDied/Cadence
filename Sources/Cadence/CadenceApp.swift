@@ -51,7 +51,7 @@ struct CadenceApp: App {
         .keyboardShortcut("f")
         Button("Refresh") { workspace.refresh() }
           .keyboardShortcut("r")
-          .disabled(workspace.route.request == nil)
+          .disabled(!workspace.route.canRefresh)
       }
       CommandMenu("Playback") {
         Button(workspace.player.active ? "Pause" : "Play") { workspace.player.toggle() }

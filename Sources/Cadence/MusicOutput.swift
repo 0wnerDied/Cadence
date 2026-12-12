@@ -109,7 +109,7 @@ import WebKit
       receive?(.playing)
     case "changed":
       guard let id = data["id"] as? String, let title = data["title"] as? String,
-        let track = Track.nowPlaying(
+        let track = Track.fromMusicPage(
           id: id, title: title, artist: data["artist"] as? String ?? "",
           image: data["image"] as? String)
       else { return }

@@ -29,6 +29,12 @@ enum Destination: CaseIterable, Hashable {
 enum Route: Hashable {
   case section(Destination)
   case music(Request)
+  case accountPlaylist(Browse)
+
+  var canRefresh: Bool {
+    if case .accountPlaylist = self { return true }
+    return request != nil
+  }
 
   var request: Request? {
     switch self {
@@ -96,6 +102,7 @@ enum Panel: String, Identifiable {
 
   var selection: Destination? {
     if case .section(let section) = route { return section }
+    if case .accountPlaylist = route { return .account }
     if case .music(.browse) = route { return .home }
     return nil
   }
@@ -153,8 +160,8 @@ enum Panel: String, Identifiable {
   }
 
   func show(_ link: CollectionLink) {
-    if route == .section(.account), let url = link.playlistURL {
-      openMusic(url)
+    if route == .section(.account), link.playlistURL != nil {
+      visit(.accountPlaylist(link.browse))
     } else {
       visit(.music(.collection(link)))
     }

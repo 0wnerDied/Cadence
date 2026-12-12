@@ -145,16 +145,9 @@ struct CatalogView: View {
         }.pickerStyle(.segmented).labelsHidden().fixedSize()
       }
     case .collection(let link):
-      HStack(spacing: 22) {
-        if page?.artwork != nil || link.artwork != nil {
-          Artwork(url: page?.artwork ?? link.artwork, size: 168, round: link.isArtist)
-        }
-        VStack(alignment: .leading, spacing: 10) {
-          Text(verbatim: link.title).font(.largeTitle.bold()).lineLimit(2)
-          Text(verbatim: page?.subtitle ?? link.subtitle).foregroundStyle(.secondary).lineLimit(2)
-          if case .tracks(let tracks) = page?.shelves.first?.content {
-            PlayActions(tracks: tracks).padding(.top, 6)
-          }
+      CollectionHeader(link: link, artwork: page?.artwork, subtitle: page?.subtitle) {
+        if case .tracks(let tracks) = page?.shelves.first?.content {
+          PlayActions(tracks: tracks)
         }
       }
     }

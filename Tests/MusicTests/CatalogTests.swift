@@ -43,6 +43,17 @@ import Testing
   #expect(tracks.first?.artist == "李佳薇")
 }
 
+@Test func renderedPlaylistTrackValidatesLinksAndDuration() throws {
+  let track = try #require(
+    Track.fromMusicPage(
+      id: "YhiQDARUJ7Y", title: "甲乙丙丁Strangers", artist: "李佳薇",
+      image: "https://i.ytimg.com.example.org/cover.jpg", album: "专辑", time: "1:05:03"))
+  #expect(track.duration == 3903)
+  #expect(track.album == "专辑")
+  #expect(track.artwork == nil)
+  #expect(Track.fromMusicPage(id: "abc&list=12", title: "歌曲", artist: "", image: nil) == nil)
+}
+
 @Test func rejectsUntrustedMediaURLs() throws {
   let data = Data(
     """
