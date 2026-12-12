@@ -5,7 +5,8 @@ import SwiftUI
   static let shared = CoverCache()
   private let images = NSCache<NSString, CGImage>()
   private let session: URLSession
-  private var pending: [Cover: Task<CGImage?, Never>] = [:]
+  private typealias Load = Task<CGImage?, Never>
+  private var pending: [Cover: (task: Load, readers: Int)] = [:]
 
   init() {
     images.totalCostLimit = 64 * 1024 * 1024
@@ -22,17 +23,31 @@ import SwiftUI
 
   func image(at cover: Cover) async -> CGImage? {
     if let image = cached(cover) { return image }
-    if let task = pending[cover] { return await task.value }
-    let task = Task<CGImage?, Never> {
-      if let larger = cover.larger,
-        let image = await Self.fetch(larger, using: session)
-      {
-        return image
+    guard !Task.isCancelled else { return nil }
+    let task =
+      pending[cover]?.task
+      ?? Load { [session] in
+        if let larger = cover.larger,
+          let image = await Self.fetch(larger, using: session)
+        {
+          return image
+        }
+        return await Self.fetch(cover, using: session)
       }
-      return await Self.fetch(cover, using: session)
+    pending[cover] = (task, (pending[cover]?.readers ?? 0) + 1)
+    let image = await withTaskCancellationHandler {
+      await task.value
+    } onCancel: {
+      Task { @MainActor in
+        guard self.pending[cover]?.task == task else { return }
+        self.pending[cover]?.readers -= 1
+        if self.pending[cover]?.readers == 0 {
+          self.pending[cover] = nil
+          task.cancel()
+        }
+      }
     }
-    pending[cover] = task
-    let image = await task.value
+    guard pending[cover]?.task == task else { return image }
     pending[cover] = nil
     if let image {
       images.setObject(image, forKey: cover.key, cost: image.height * image.bytesPerRow)
@@ -42,9 +57,11 @@ import SwiftUI
 
   private nonisolated static func fetch(_ cover: Cover, using session: URLSession) async -> CGImage?
   {
-    guard let (file, response) = try? await session.download(from: cover.url) else { return nil }
+    guard !Task.isCancelled,
+      let (file, response) = try? await session.download(from: cover.url)
+    else { return nil }
     defer { try? FileManager.default.removeItem(at: file) }
-    guard (response as? HTTPURLResponse)?.statusCode == 200,
+    guard !Task.isCancelled, (response as? HTTPURLResponse)?.statusCode == 200,
       let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
       size <= 8 * 1024 * 1024,
       let source = CGImageSourceCreateWithURL(file as CFURL, nil)
