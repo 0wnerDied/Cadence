@@ -14,6 +14,30 @@ enum MusicControls {
       ? 'ready' : 'waiting';
     """
 
+  // Install once per player document. Media events do not bubble, so
+  // capture them even when the site replaces the underlying element.
+  static let bindVolume = """
+    if (location.origin !== 'https://music.youtube.com') throw Error();
+    if (!globalThis.cadenceSetVolume) {
+      const selector = 'video.html5-main-video, audio';
+      let target;
+      const apply = media => {
+        if (Math.fround(media.volume) !== Math.fround(target)) media.volume = target;
+      };
+      const restore = event => {
+        if (event.target instanceof HTMLMediaElement && event.target.matches(selector)) apply(event.target);
+      };
+      for (const event of ['volumechange', 'loadedmetadata', 'play', 'playing']) {
+        document.addEventListener(event, restore, true);
+      }
+      globalThis.cadenceSetVolume = value => {
+        target = value;
+        document.querySelectorAll(selector).forEach(apply);
+      };
+    }
+    globalThis.cadenceSetVolume(level);
+    """
+
   static let attach = """
     if (location.origin !== 'https://music.youtube.com') return;
     const media = document.querySelector('video.html5-main-video, audio');
@@ -45,7 +69,6 @@ enum MusicControls {
       last = media.currentTime;
       notify('time', {elapsed: last, duration, seekable});
     };
-    media.volume = level;
     media.addEventListener('playing', () => {
       if (isAd()) notify('sponsored');
       notify('playing');
@@ -69,6 +92,10 @@ enum MusicControls {
   static let command = """
     if (location.origin !== 'https://music.youtube.com') return;
     const media = document.querySelector('video.html5-main-video, audio');
+    if (command === 'volume') {
+      globalThis.cadenceSetVolume(value);
+      return;
+    }
     if (!media) throw Error();
     switch (command) {
       case 'play': await media.play(); break;
@@ -76,7 +103,6 @@ enum MusicControls {
       case 'seek':
         if (!media.closest('.ad-showing') && media.seekable.length) media.currentTime = value;
         break;
-      case 'volume': media.volume = value; break;
     }
     """
 }

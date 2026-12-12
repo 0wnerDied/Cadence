@@ -71,6 +71,7 @@ import WebKit
           switch state {
           case .loading: break
           case .ready:
+            listening = false
             task?.cancel()
             task = Task { [weak self] in
               await self?.connect(page, id: track.id, position: position)
@@ -100,11 +101,20 @@ import WebKit
         try Task.checkCancellation()
         if status as? String == "ready" {
           receive?(.buffering)
+          // Apply the latest slider value while the preloaded page is silent.
+          var level: Double
+          repeat {
+            level = volume
+            _ = try await view.callAsyncJavaScript(
+              MusicControls.bindVolume, arguments: ["level": level], in: nil,
+              contentWorld: .defaultClient)
+            try Task.checkCancellation()
+          } while level != volume
+          listening = true
           await view.setAllMediaPlaybackSuspended(false)
           try Task.checkCancellation()
-          listening = true
           _ = try await view.callAsyncJavaScript(
-            MusicControls.attach, arguments: ["position": position, "level": volume, "id": id],
+            MusicControls.attach, arguments: ["position": position, "id": id],
             in: nil, contentWorld: .defaultClient)
           return
         }
@@ -171,6 +181,7 @@ import WebKit
     guard let page, listening else { return }
     Task { [weak self, weak page] in
       guard let self, let page, self.page === page else { return }
+      guard listening, command != "volume" || volume == value else { return }
       do {
         _ = try await page.view.callAsyncJavaScript(
           MusicControls.command, arguments: ["command": command, "value": value],
