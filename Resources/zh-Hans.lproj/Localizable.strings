@@ -141,3 +141,7 @@
 "A playlist with this name already exists." = "已有同名歌单。";
 "YouTube Music does not offer editing for this playlist." = "YouTube Music 不允许编辑此歌单。";
 "Create a private playlist in Account first." = "请先在账号页新建私密歌单。";
+"Recent Searches" = "最近搜索";
+"Clear Search History" = "清空搜索历史";
+"Clear search history on this Mac?" = "清空这台 Mac 上的搜索历史？";
+"Remove from Search History" = "移除这条搜索记录";

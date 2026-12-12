@@ -182,6 +182,8 @@ enum TrackSource {
   func submit() {
     let input = search.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !input.isEmpty else { return }
+    search = input
+    player.library.rememberSearch(input)
     if case .music(.search(_, let filter)) = route {
       visit(.music(.search(input, filter)))
     } else {

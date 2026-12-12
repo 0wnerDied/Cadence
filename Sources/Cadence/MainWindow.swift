@@ -177,13 +177,8 @@ private struct NavigationRail: View {
 
 private struct Header: View {
   @Environment(Workspace.self) private var workspace
-  @Environment(\.palette) private var palette
-  @FocusState private var focused: Bool
-  @State private var suggestions: [String] = []
-  @State private var selected: Int?
 
   var body: some View {
-    @Bindable var workspace = workspace
     HStack(spacing: 16) {
       HStack(spacing: 10) {
         HStack(spacing: 0) {
@@ -202,40 +197,7 @@ private struct Header: View {
       }
       .padding(.leading, 94)
       .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 9) {
-        Image(systemName: "magnifyingglass")
-        TextField("Search YouTube Music", text: $workspace.search)
-          .textFieldStyle(.plain)
-          .foregroundStyle(.primary)
-          .focused($focused)
-          .onSubmit {
-            if let selected, suggestions.indices.contains(selected) {
-              workspace.search = suggestions[selected]
-            }
-            workspace.submit()
-          }
-          .onKeyPress(.downArrow) { moveSelection(by: 1) }
-          .onKeyPress(.upArrow) { moveSelection(by: -1) }
-          .onExitCommand {
-            workspace.search = ""
-            focused = false
-          }
-        if workspace.search.isEmpty && !focused {
-          Text(verbatim: "⌘ F").font(.caption.weight(.medium))
-        } else if !workspace.search.isEmpty {
-          Button("Clear", systemImage: "xmark.circle.fill") {
-            workspace.search = ""
-            focused = true
-          }
-          .labelStyle(.iconOnly).buttonStyle(.plain)
-        }
-      }
-      .foregroundStyle(.secondary)
-      .padding(.horizontal, 14)
-      .font(.body)
-      .frame(width: 350, height: 36)
-      .controlGlass()
-      .overlay(Capsule().stroke(focused ? palette.accent.opacity(0.7) : .clear, lineWidth: 1.5))
+      SearchField().zIndex(1)
       HStack(spacing: 8) {
         Button("Refresh", systemImage: "arrow.clockwise") { workspace.refresh() }
           .buttonStyle(TransportStyle())
@@ -257,57 +219,5 @@ private struct Header: View {
     .menuIndicator(.hidden)
     .font(.system(size: 15, weight: .medium))
     .frame(height: 62)
-    .overlay(alignment: .top) {
-      if focused && !suggestions.isEmpty {
-        VStack(spacing: 2) {
-          ForEach(suggestions.indices, id: \.self) { index in
-            let item = suggestions[index]
-            Button {
-              workspace.search = item
-              workspace.submit()
-            } label: {
-              HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                Text(verbatim: item).lineLimit(1)
-                Spacer()
-                if selected == index { Image(systemName: "return").foregroundStyle(.secondary) }
-              }
-              .font(.body)
-              .padding(.horizontal, 10).frame(height: 32)
-              .background(
-                selected == index ? palette.accent.opacity(0.12) : .clear,
-                in: RoundedRectangle(cornerRadius: 8)
-              )
-              .contentShape(Rectangle())
-            }.buttonStyle(.plain).onHover { if $0 { selected = index } }
-          }
-        }
-        .padding(6).frame(width: 350).fixedSize(horizontal: false, vertical: true)
-        .controlGlass(in: RoundedRectangle(cornerRadius: 18))
-        .offset(y: 54)
-      }
-    }
-    .task(id: focused ? workspace.search : "") {
-      selected = nil
-      suggestions = []
-      guard focused, !workspace.search.isEmpty else { return }
-      let input = workspace.search
-      do {
-        try await Task.sleep(for: .milliseconds(280))
-        let result = try await workspace.player.client.suggestions(for: input)
-        if !Task.isCancelled && focused && input == workspace.search { suggestions = result }
-      } catch {
-        // Suggestions are optional. Return still submits the typed search.
-      }
-    }
-    .onChange(of: workspace.focusSearch) { _, value in focused = value }
-    .onChange(of: focused) { _, value in workspace.focusSearch = value }
-  }
-
-  private func moveSelection(by delta: Int) -> KeyPress.Result {
-    guard !suggestions.isEmpty else { return .ignored }
-    let next = (selected ?? (delta > 0 ? -1 : suggestions.count)) + delta
-    selected = suggestions.indices.contains(next) ? next : nil
-    return .handled
   }
 }

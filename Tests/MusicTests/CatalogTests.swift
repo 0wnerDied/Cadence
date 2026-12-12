@@ -218,3 +218,23 @@ import Testing
   #expect(library.storageError != nil)
   #expect(defaults.data(forKey: "listeningLibrary") == truncated)
 }
+
+@Test @MainActor func persistsSearchesIndependentlyOfListeningHistory() throws {
+  let suite = "CadenceTests-" + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let library = Library(defaults: defaults)
+  let played = try #require(
+    Track.fromMusicPage(
+      id: "yKNxeF4KMsY", title: "Yellow", artist: "Coldplay", image: nil))
+  library.heard(played)
+  for query in ["piano", "  ", "陈奕迅", " Piano\n"] { library.rememberSearch(query) }
+  let restored = Library(defaults: defaults)
+  #expect(restored.recentSearches == ["Piano", "陈奕迅"])
+  restored.removeSearch("Piano")
+  #expect(Library(defaults: defaults).recentSearches == ["陈奕迅"])
+  restored.clearSearches()
+  let cleared = Library(defaults: defaults)
+  #expect(cleared.recentSearches.isEmpty)
+  #expect(cleared.history == [played])
+}
