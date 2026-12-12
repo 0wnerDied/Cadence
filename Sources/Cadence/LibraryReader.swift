@@ -3,7 +3,7 @@ import WebKit
 
 enum LibraryFeed: Hashable {
   case playlist(CollectionLink)
-  case songs, albums, artists
+  case songs, albums, artists, likes, history
 
   var isPlaylist: Bool {
     if case .playlist = self { return true }
@@ -16,6 +16,8 @@ enum LibraryFeed: Hashable {
     case .songs: URL(string: "https://music.youtube.com/library/songs")
     case .albums: URL(string: "https://music.youtube.com/library/albums")
     case .artists: URL(string: "https://music.youtube.com/library/artists")
+    case .likes: URL(string: "https://music.youtube.com/playlist?list=LM")
+    case .history: URL(string: "https://music.youtube.com/history")
     }
   }
 }
@@ -112,11 +114,15 @@ enum LibraryFeed: Hashable {
     const header = document.querySelector('ytmusic-responsive-header-renderer, ytmusic-detail-header-renderer');
     const editable = playlist && [...(header?.querySelectorAll('button') || [])].some(button =>
       visible(button) && \(AccountControls.editLabels).includes(button.getAttribute('aria-label')));
-    const collection = !playlist && target.pathname !== '/library/songs';
+    const history = target.pathname === '/history';
+    const collection = !playlist && !history && target.pathname !== '/library/songs';
     const scope = playlist ? 'ytmusic-playlist-shelf-renderer'
+      : history ? 'ytmusic-browse-response ytmusic-section-list-renderer'
       : 'ytmusic-browse-response :is(ytmusic-shelf-renderer, ytmusic-grid-renderer)';
     const shelf = [...document.querySelectorAll(scope)].find(visible);
-    const rows = shelf?.querySelectorAll('ytmusic-responsive-list-item-renderer, ytmusic-two-row-item-renderer');
+    const rows = shelf?.querySelectorAll(history
+      ? 'ytmusic-shelf-renderer ytmusic-responsive-list-item-renderer'
+      : 'ytmusic-responsive-list-item-renderer, ytmusic-two-row-item-renderer');
     if (!rows?.length) {
       if (visible(document.querySelector('ytmusic-browse-response ytmusic-message-renderer')))
         return {rows: [], end: 0, more: false, editable};

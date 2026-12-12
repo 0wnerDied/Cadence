@@ -221,7 +221,37 @@ struct PlayActions: View {
   }
 }
 
-struct LocalTracks: View {
+struct PersonalTracks: View {
+  @Environment(Workspace.self) private var workspace
+  let favorites: Bool
+  @Binding var source: TrackSource
+
+  var body: some View {
+    let connected = workspace.account.connected
+    VStack(alignment: .leading, spacing: 18) {
+      HStack {
+        Text(favorites ? "Liked Songs" : "Recently Played").font(.largeTitle.bold())
+        Spacer()
+        if connected {
+          Picker("Library", selection: $source) {
+            Text(verbatim: "YouTube Music").tag(TrackSource.youtubeMusic)
+            Text("On This Mac").tag(TrackSource.mac)
+          }
+          .pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
+      }
+      if connected && source == .youtubeMusic {
+        let feed: LibraryFeed = favorites ? .likes : .history
+        LibraryFeedView(source: feed).id(feed).id(workspace.reload)
+      } else {
+        LocalTracks(favorites: favorites)
+      }
+    }
+    .padding(.horizontal, 28).padding(.top, 24)
+  }
+}
+
+private struct LocalTracks: View {
   @Environment(Player.self) private var player
   let favorites: Bool
   @State private var confirm = false
@@ -240,7 +270,7 @@ struct LocalTracks: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 20) {
           HStack {
-            Text(favorites ? "Liked Songs" : "Recently Played").font(.largeTitle.bold())
+            PlayActions(tracks: tracks)
             Spacer()
             if !favorites {
               Button("Clear History", systemImage: "trash") { confirm = true }
@@ -249,11 +279,10 @@ struct LocalTracks: View {
                   Button("Clear History", role: .destructive) { player.library.clearHistory() }
                 }
             }
-            PlayActions(tracks: tracks)
           }
           TrackList(tracks: tracks)
         }
-        .padding(28)
+        .padding(.bottom, 28)
       }
     }
   }

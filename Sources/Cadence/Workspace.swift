@@ -53,6 +53,10 @@ enum Panel: String, Identifiable {
   var id: String { rawValue }
 }
 
+enum TrackSource {
+  case youtubeMusic, mac
+}
+
 @MainActor @Observable final class Workspace {
   let account: Account
   let editor = AccountEditor()
@@ -70,6 +74,15 @@ enum Panel: String, Identifiable {
   }
   var route: Route = .section(.home)
   var librarySection = LibrarySection.playlists
+  var favoritesSource = TrackSource.youtubeMusic
+  var historySource = TrackSource.youtubeMusic
+  var canRefresh: Bool {
+    switch route {
+    case .section(.favorites): account.connected && favoritesSource == .youtubeMusic
+    case .section(.history): account.connected && historySource == .youtubeMusic
+    default: route.canRefresh
+    }
+  }
   var path: [Route] = []
   var ahead: [Route] = []
   var search = ""

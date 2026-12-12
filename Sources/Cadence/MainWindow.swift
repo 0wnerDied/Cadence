@@ -29,8 +29,10 @@ struct MainWindow: View {
             } else {
               AccountView()
             }
-          case .section(.favorites): LocalTracks(favorites: true)
-          case .section(.history): LocalTracks(favorites: false)
+          case .section(.favorites):
+            PersonalTracks(favorites: true, source: $workspace.favoritesSource)
+          case .section(.history):
+            PersonalTracks(favorites: false, source: $workspace.historySource)
           default:
             if let request = workspace.route.request { CatalogView(request: request).id(request) }
           }
@@ -232,7 +234,7 @@ private struct Header: View {
       HStack(spacing: 14) {
         Button("Refresh", systemImage: "arrow.clockwise") { workspace.refresh() }
           .frame(width: 28, height: 32)
-          .disabled(!workspace.route.canRefresh)
+          .disabled(!workspace.canRefresh)
           .help("Refresh")
         Divider().frame(height: 16)
         AppearanceMenus()
