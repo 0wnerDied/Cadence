@@ -78,36 +78,37 @@ struct AccountView: View {
 
   var body: some View {
     let account = workspace.account
-    VStack(alignment: .leading, spacing: 20) {
-      HStack(spacing: 12) {
-        if let avatar = account.profile?.avatar { Artwork(url: avatar, size: 46, round: true) }
-        VStack(alignment: .leading, spacing: 3) {
-          Text(verbatim: "YouTube Music").font(.largeTitle.bold())
-          if account.connected {
-            Label("Signed in", systemImage: "checkmark.circle.fill")
-              .foregroundStyle(.secondary).font(.callout)
+    VStack(spacing: 20) {
+      if account.canSignOut {
+        HStack(spacing: 12) {
+          if let avatar = account.profile?.avatar { Artwork(url: avatar, size: 46, round: true) }
+          VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: "YouTube Music").font(.largeTitle.bold())
+            if account.connected {
+              Label("Signed in", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.secondary).font(.callout)
+            }
           }
-        }
-        Spacer()
-        if account.connected {
-          Button("Refresh", systemImage: "arrow.clockwise") { account.refresh() }
-            .disabled(account.refreshing)
-        }
-        if account.canSignOut {
+          Spacer()
+          if account.connected {
+            Button("Refresh", systemImage: "arrow.clockwise") { account.refresh() }
+              .disabled(account.refreshing)
+          }
           Button("Sign Out") { confirm = true }
             .confirmationDialog("Remove this Mac’s Cadence web sign-in?", isPresented: $confirm) {
               Button("Sign Out", role: .destructive) { account.signOut() }
             }
         }
       }
-      if let error = account.error {
-        Text(verbatim: error.localizedDescription).foregroundStyle(.secondary)
-      }
       if account.refreshing || account.signingOut {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if let profile = account.profile {
+        if let error = account.error {
+          Text(verbatim: error.localizedDescription).foregroundStyle(.secondary)
+        }
         if profile.playlists.isEmpty {
           ContentUnavailableView("No playlists found", systemImage: "music.note.list")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           ScrollView {
             LazyVGrid(
@@ -124,10 +125,17 @@ struct AccountView: View {
         ContentUnavailableView {
           Label("Sign in to YouTube Music", systemImage: "person.crop.circle")
         } description: {
-          Text("Sign in here to see your YouTube Music playlists.")
+          if let error = account.error {
+            Text(verbatim: error.localizedDescription)
+          } else {
+            Text("Sign in here to see your YouTube Music playlists.")
+          }
         } actions: {
-          Button("Sign In") { account.signIn() }.buttonStyle(.borderedProminent)
+          Button("Sign In") { account.signIn() }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
     .padding(28)
