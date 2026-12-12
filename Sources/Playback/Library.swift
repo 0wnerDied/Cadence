@@ -9,6 +9,7 @@ import Observation
   }
 
   private let key = "listeningLibrary"
+  private let playbackKey = "lastPlayback"
   private let defaults: UserDefaults
   private var contents = Contents()
   private var canSave = true
@@ -52,6 +53,30 @@ import Observation
     var updated = contents
     updated.history.removeAll()
     save(updated)
+  }
+
+  func lastPlayback() -> PlaybackSnapshot? {
+    guard let data = defaults.data(forKey: playbackKey) else { return nil }
+    do {
+      let snapshot = try JSONDecoder().decode(PlaybackSnapshot.self, from: data)
+      guard snapshot.valid else { throw CocoaError(.fileReadCorruptFile) }
+      return snapshot
+    } catch {
+      storageError = error.localizedDescription
+      return nil
+    }
+  }
+
+  func savePlayback(_ snapshot: PlaybackSnapshot?) {
+    guard let snapshot, snapshot.valid else {
+      defaults.removeObject(forKey: playbackKey)
+      return
+    }
+    do {
+      defaults.set(try JSONEncoder().encode(snapshot), forKey: playbackKey)
+    } catch {
+      storageError = error.localizedDescription
+    }
   }
 
   private func save(_ updated: Contents) {

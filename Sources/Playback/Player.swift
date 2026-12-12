@@ -4,7 +4,7 @@ import MediaPlayer
 import Music
 import Observation
 
-public enum Loop: CaseIterable, Sendable {
+public enum Loop: String, CaseIterable, Codable, Sendable {
   case off, queue, track
 }
 
@@ -76,6 +76,7 @@ public enum Phase: Equatable, Sendable {
   @ObservationIgnored private var lookup: Task<Void, Never>?
   @ObservationIgnored private var deadline: Task<Void, Never>?
   @ObservationIgnored private var seekID: UUID?
+  @ObservationIgnored private var resumePosition: Double?
   @ObservationIgnored private var clock: Any?
   @ObservationIgnored private var observation: NSKeyValueObservation?
   @ObservationIgnored private var status: NSKeyValueObservation?
@@ -85,6 +86,9 @@ public enum Phase: Equatable, Sendable {
   public init(client: MusicClient, library: Library) {
     self.client = client
     self.library = library
+    if let snapshot = library.lastPlayback() {
+      restore(snapshot)
+    }
     observation = output.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
       Task { @MainActor in self?.updatePlayback() }
     }
@@ -92,7 +96,9 @@ public enum Phase: Equatable, Sendable {
       forInterval: CMTime(value: 1, timescale: 2), queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated {
-        guard let self, self.output.currentItem != nil, self.seekID == nil else { return }
+        guard let self, self.output.currentItem != nil, self.seekID == nil,
+          self.resumePosition == nil
+        else { return }
         let seconds = self.output.currentTime().seconds
         if seconds.isFinite {
           self.timeline.elapsed = max(seconds, 0)
@@ -100,6 +106,22 @@ public enum Phase: Equatable, Sendable {
         }
       }
     }
+  }
+
+  private func restore(_ snapshot: PlaybackSnapshot) {
+    queue = snapshot.queue
+    index = snapshot.index
+    loop = snapshot.loop
+    volume = snapshot.volume
+    shuffle = snapshot.shuffle
+    if shuffle, let current = snapshot.order.firstIndex(of: index) {
+      previousIndices = Array(snapshot.order.prefix(current))
+      remaining = snapshot.order.dropFirst(current + 1).reversed()
+    }
+    timeline.duration = snapshot.duration
+    timeline.elapsed = snapshot.elapsed
+    canSeek = snapshot.duration > 0
+    phase = .paused
   }
 
   public func play(_ tracks: [Track], at offset: Int = 0) {
@@ -196,6 +218,7 @@ public enum Phase: Equatable, Sendable {
     resetShuffle()
     timeline.elapsed = 0
     timeline.duration = 0
+    library.savePlayback(nil)
     updateNowPlaying()
   }
 
@@ -211,7 +234,7 @@ public enum Phase: Equatable, Sendable {
   }
 
   public func previous() {
-    if timeline.elapsed > 3 {
+    if canSeek && timeline.elapsed > 3 {
       seek(to: 0)
     } else if shuffle, let last = previousIndices.popLast() {
       remaining.append(index)
@@ -234,13 +257,15 @@ public enum Phase: Equatable, Sendable {
       phase = .paused
     case .paused:
       guard output.currentItem != nil else {
-        load()
+        load(resuming: timeline.elapsed)
         return
       }
       requested = true
       phase = .buffering
-      output.play()
-    case .ended, .failed, .idle:
+      if resumePosition == nil { output.play() }
+    case .failed:
+      load(resuming: timeline.elapsed)
+    case .ended, .idle:
       load()
     }
     updateNowPlaying()
@@ -251,6 +276,10 @@ public enum Phase: Equatable, Sendable {
     let seconds = min(max(target, 0), timeline.duration)
     if phase == .ended { phase = .paused }
     timeline.elapsed = seconds
+    if output.currentItem == nil {
+      updateNowPlaying()
+      return
+    }
     refreshPreparation()
     let id = UUID()
     seekID = id
@@ -291,6 +320,7 @@ public enum Phase: Equatable, Sendable {
     lookup = nil
     phase = .idle
     seekID = nil
+    resumePosition = nil
     canSeek = false
     generation = UUID()
     status = nil
@@ -303,12 +333,13 @@ public enum Phase: Equatable, Sendable {
     upcoming.cancel()
   }
 
-  private func load() {
+  private func load(resuming position: Double = 0) {
     guard let current else { return }
     let prepared = upcoming.take(for: current)
     detachItem()
-    timeline.elapsed = 0
-    timeline.duration = Double(current.duration ?? 0)
+    resumePosition = position > 0 ? position : nil
+    timeline.elapsed = position
+    if position == 0 { timeline.duration = Double(current.duration ?? 0) }
     phase = .resolving
     requested = true
     updateNowPlaying()
@@ -336,7 +367,7 @@ public enum Phase: Equatable, Sendable {
     let item = loader.item()
     observe(item, revision: revision)
     output.replaceCurrentItem(with: item)
-    if requested { output.play() }
+    if requested && resumePosition == nil { output.play() }
   }
 
   private func observe(_ item: AVPlayerItem, revision: UUID) {
@@ -375,6 +406,11 @@ public enum Phase: Equatable, Sendable {
       timeline.duration = item.duration.seconds
     }
     canSeek = item.status == .readyToPlay && timeline.duration > 0
+    if let position = resumePosition, item.status == .readyToPlay {
+      resumePosition = nil
+      if canSeek, position < timeline.duration { seek(to: position) }
+      if requested { output.play() }
+    }
     guard requested else { return }
     if output.timeControlStatus == .playing {
       phase = .playing
@@ -466,6 +502,7 @@ public enum Phase: Equatable, Sendable {
   }
 
   public func shutdown() {
+    if current != nil { library.savePlayback(PlaybackSnapshot(self)) }
     detachItem()
     if let clock { output.removeTimeObserver(clock) }
     clock = nil

@@ -16,6 +16,8 @@
 
 参考 Metrolist 的桌面队列切换和 iOS 播放预备机制，临近曲尾时根据播放顺序预取下一首的首个媒体块。暂停、回拖和队列目标变化会取消旧任务。切歌时按曲目标识接管预取数据，尚未就绪的曲目按普通点播流程加载。
 
+正常退出时保存队列元数据、实际播放顺序和时间位置。恢复前验证播放顺序覆盖整个队列且索引唯一。启动时显示暂停的曲目，用户继续播放后再获取媒体地址，在播放器就绪时恢复进度。清空队列同步删除快照。
+
 ## 参考
 
 界面与交互参考 [Metrolist](https://github.com/MetrolistGroup/Metrolist)。目录和媒体请求参考 [InnerTubeX 的客户端定义](https://github.com/MetrolistGroup/innertubex/blob/96a4731632ef132eee52c8bdfd028c2dd62e194a/src/commonMain/kotlin/com/metrolist/innertubex/models/YouTubeClient.kt)。这些非公开接口可能随服务端变化。
