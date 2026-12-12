@@ -112,19 +112,21 @@ struct TrackRow: View {
     HStack(spacing: 6) {
       Button(action: action) {
         HStack(spacing: 11) {
-          Artwork(url: track.artwork, size: size, showNote: !hovered && !current)
-            .overlay {
-              if hovered || current {
-                RoundedRectangle(cornerRadius: min(palette.theme.radius, size * 0.19))
-                  .fill(.black.opacity(0.4))
-                if current && player.phase.waiting && !hovered {
-                  ProgressView().controlSize(.small).colorScheme(.dark)
-                } else {
-                  Image(systemName: current && player.active ? "pause.fill" : "play.fill")
-                    .foregroundStyle(.white)
-                }
+          Artwork(
+            url: track.artwork, size: size, showNote: !hovered && !current, deferLoading: true
+          )
+          .overlay {
+            if hovered || current {
+              RoundedRectangle(cornerRadius: min(palette.theme.radius, size * 0.19))
+                .fill(.black.opacity(0.4))
+              if current && player.phase.waiting && !hovered {
+                ProgressView().controlSize(.small).colorScheme(.dark)
+              } else {
+                Image(systemName: current && player.active ? "pause.fill" : "play.fill")
+                  .foregroundStyle(.white)
               }
             }
+          }
           VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: track.title).font(.system(size: 14, weight: .medium))
               .foregroundStyle(current ? palette.accent : Color.primary)
@@ -280,22 +282,19 @@ private struct LocalTracks: View {
         ContentUnavailableView("No listening history", systemImage: "clock.arrow.circlepath")
       }
     } else {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 20) {
-          HStack {
-            PlayActions(tracks: tracks)
-            Spacer()
-            if !favorites {
-              Button("Clear History", systemImage: "trash") { confirm = true }
-                .iconButton().help("Clear History")
-                .confirmationDialog("Clear listening history on this Mac?", isPresented: $confirm) {
-                  Button("Clear History", role: .destructive) { player.library.clearHistory() }
-                }
-            }
+      VStack(alignment: .leading, spacing: 12) {
+        HStack {
+          PlayActions(tracks: tracks)
+          Spacer()
+          if !favorites {
+            Button("Clear History", systemImage: "trash") { confirm = true }
+              .iconButton().help("Clear History")
+              .confirmationDialog("Clear listening history on this Mac?", isPresented: $confirm) {
+                Button("Clear History", role: .destructive) { player.library.clearHistory() }
+              }
           }
-          TrackList(tracks: tracks)
         }
-        .padding(.bottom, 28)
+        TrackTable(tracks: tracks)
       }
     }
   }

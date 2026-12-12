@@ -107,6 +107,7 @@ struct Artwork: View {
   let size: CGFloat
   var kind = Kind.cover
   var showNote = true
+  var deferLoading = false
   @State private var loaded: (Cover, CGImage)?
 
   var body: some View {
@@ -122,6 +123,10 @@ struct Artwork: View {
         Color.secondary.opacity(0.09)
           .task(id: cover) {
             guard let cover, !Task.isCancelled else { return }
+            if deferLoading {
+              try? await Task.sleep(for: .milliseconds(60))
+              guard !Task.isCancelled else { return }
+            }
             var image = await CoverCache.shared.image(at: cover)
             if image == nil, kind == .avatar, !Task.isCancelled {
               try? await Task.sleep(for: .seconds(1))

@@ -77,15 +77,20 @@ enum LibraryFeed: Hashable {
       if end > offset && links.isEmpty && !more { throw MusicError.invalidResponse }
       return Batch(items: .collections(links), next: next, editable: false)
     }
-    let tracks = rows.compactMap { row -> Track? in
+    let tracks = await Self.decodeTracks(rows)
+    try Task.checkCancellation()
+    if end > offset && tracks.isEmpty && !more { throw MusicError.invalidResponse }
+    return Batch(
+      items: .tracks(tracks), next: next, editable: data["editable"] as? Bool == true)
+  }
+
+  private nonisolated static func decodeTracks(_ rows: [[String: String]]) async -> [Track] {
+    rows.compactMap { row -> Track? in
       guard let id = row["id"], let title = row["title"] else { return nil }
       return Track.fromMusicPage(
         id: id, title: title, artist: row["artist"] ?? "", image: row["image"],
         album: row["album"], time: row["time"])
     }
-    if end > offset && tracks.isEmpty && !more { throw MusicError.invalidResponse }
-    return Batch(
-      items: .tracks(tracks), next: next, editable: data["editable"] as? Bool == true)
   }
 
   // Advance by rendered row, including unavailable songs and repeated entries.

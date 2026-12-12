@@ -24,6 +24,59 @@ struct LibraryFeedView: View {
   }
 
   var body: some View {
+    Group {
+      if !tracks.isEmpty, source == .history || source == .likes {
+        VStack(alignment: .leading, spacing: 12) {
+          HStack {
+            PlayActions(tracks: tracks)
+            Spacer()
+            switch phase {
+            case .loading: ProgressView().controlSize(.small)
+            case .failed(let message):
+              Text(verbatim: message).foregroundStyle(.secondary).lineLimit(1).help(message)
+              Button("Retry") { workspace.refresh() }.actionButton()
+            case .ready: EmptyView()
+            }
+          }
+          TrackTable(tracks: tracks, loadMore: loadMore)
+        }
+      } else {
+        feed
+      }
+    }
+    .task(id: phase) {
+      guard case .loading(let start) = phase, let profile = workspace.account.profile else {
+        return
+      }
+      if start == 0, let cached = profile.preview(for: source) {
+        display(cached, replacing: true)
+      }
+      do {
+        let batch = try await reader.read(source, from: start, store: workspace.account.store)
+        try Task.checkCancellation()
+        if start == 0 { profile.remember(batch.items, for: source) }
+        editable = batch.editable
+        display(batch.items, replacing: start == 0)
+        phase = .ready(next: batch.next)
+      } catch {
+        guard !Task.isCancelled else { return }
+        reader.close()
+        if case LoginFailure.signedOut = error { workspace.account.sessionExpired() }
+        phase = .failed(error.localizedDescription)
+      }
+    }
+    .onDisappear { reader.close() }
+  }
+
+  private var loadMore: (() -> Void)? {
+    guard case .ready(let next?) = phase else { return nil }
+    return {
+      guard phase == .ready(next: next) else { return }
+      phase = .loading(next)
+    }
+  }
+
+  private var feed: some View {
     GeometryReader { proxy in
       let width = max(1, proxy.size.width - 56)
       let inset = source.isPlaylist || source == .recommendations
@@ -70,28 +123,6 @@ struct LibraryFeedView: View {
         .padding(.bottom, 32)
       }
     }
-    .task(id: phase) {
-      guard case .loading(let start) = phase, let profile = workspace.account.profile else {
-        return
-      }
-      if start == 0, let cached = profile.preview(for: source) {
-        display(cached, replacing: true)
-      }
-      do {
-        let batch = try await reader.read(source, from: start, store: workspace.account.store)
-        try Task.checkCancellation()
-        if start == 0 { profile.remember(batch.items, for: source) }
-        editable = batch.editable
-        display(batch.items, replacing: start == 0)
-        phase = .ready(next: batch.next)
-      } catch {
-        guard !Task.isCancelled else { return }
-        reader.close()
-        if case LoginFailure.signedOut = error { workspace.account.sessionExpired() }
-        phase = .failed(error.localizedDescription)
-      }
-    }
-    .onDisappear { reader.close() }
   }
 
   private func display(_ items: LibraryReader.Batch.Items, replacing: Bool) {
