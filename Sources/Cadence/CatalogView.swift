@@ -127,7 +127,9 @@ struct CatalogView: View {
       }
     case .browse(let target):
       VStack(alignment: .leading, spacing: 16) {
-        if request == .explore || page?.moods.isEmpty == true {
+        if request == .explore
+          || (page?.moods.isEmpty == true && !(request == .home && workspace.account.connected))
+        {
           Text(request == .explore ? "Explore" : "Home")
             .font(.system(size: 29, weight: .bold))
         }

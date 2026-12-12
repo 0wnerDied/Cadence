@@ -29,8 +29,13 @@ enum Destination: CaseIterable, Hashable {
 enum Route: Hashable {
   case section(Destination)
   case music(Request)
-  case accountPlaylist(Browse)
+  case accountPlaylist(CollectionLink)
   case artistSongs(CollectionLink)
+
+  var playlist: CollectionLink? {
+    if case .accountPlaylist(let link) = self { return link }
+    return nil
+  }
 
   var canRefresh: Bool {
     if case .accountPlaylist = self { return true }
@@ -73,6 +78,7 @@ enum TrackSource {
     }
   }
   var route: Route = .section(.home)
+  var forYou = false
   var librarySection = LibrarySection.playlists
   var favoritesSource = TrackSource.youtubeMusic
   var historySource = TrackSource.youtubeMusic
@@ -128,6 +134,13 @@ enum TrackSource {
     return nil
   }
 
+  func forgetAccountViews() {
+    forYou = false
+    if case .accountPlaylist = route { route = .section(.account) }
+    path.removeAll { $0.playlist != nil }
+    ahead.removeAll { $0.playlist != nil }
+  }
+
   func select(_ destination: Destination) {
     focusSearch = false
     visit(.section(destination))
@@ -181,8 +194,10 @@ enum TrackSource {
   }
 
   func show(_ link: CollectionLink) {
-    if route == .section(.account), link.playlistURL != nil {
-      visit(.accountPlaylist(link.browse))
+    if account.connected, link.playlistURL != nil,
+      route == .section(.account) || (route == .section(.home) && forYou)
+    {
+      visit(.accountPlaylist(link))
     } else {
       visit(.music(.collection(link)))
     }

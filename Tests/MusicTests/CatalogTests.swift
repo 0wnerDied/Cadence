@@ -161,3 +161,32 @@ import Testing
   #expect(tracks.first?.albumLink?.browse.id == "MPREalbum")
   #expect(page.continuation == nil)
 }
+
+@Test func parsesMixedMusicHomeCarousel() throws {
+  let root = "https://music.youtube.com"
+  let rows = [
+    ["title": "专辑", "href": root + "/browse/MPREalbum"],
+    [
+      "title": "歌单", "href": root + "/playlist?list=PLmix",
+      "image": root + "/image/mixart?size=300",
+    ],
+    ["title": "艺人", "href": root + "/channel/UCartist"],
+    ["title": "歌曲", "href": root + "/watch?v=YhiQDARUJ7Y&list=RDmix", "subtitle": "李佳薇"],
+    ["title": "同一歌曲", "href": root + "/watch?v=YhiQDARUJ7Y"],
+    ["title": "外部链接", "href": "https://music.youtube.com.example.org/playlist?list=PLother"],
+    ["title": "资料库", "href": root + "/browse/FEmusic_library"],
+  ]
+  let sections = Shelf.recommendations(title: "推荐", rows: rows)
+  guard case .collections(let links) = sections.first?.content,
+    case .tracks(let songs) = sections.last?.content
+  else {
+    Issue.record("Missing recommendations")
+    return
+  }
+  #expect(links.map(\.browse.id) == ["MPREalbum", "VLPLmix", "UCartist"])
+  #expect(songs.map(\.id) == ["YhiQDARUJ7Y"])
+  #expect(songs.first?.artist == "李佳薇")
+  #expect(links.first(where: { $0.browse.id == "VLPLmix" })?.artwork?.path == "/image/mixart")
+  #expect(CollectionLink.artworkURL(root + "/watch?v=YhiQDARUJ7Y") == nil)
+  #expect(CollectionLink.artworkURL("https://cdn.music.youtube.com/image/mixart") == nil)
+}

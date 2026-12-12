@@ -19,7 +19,7 @@ extension WKWebView {
 
   let view: WKWebView
   private let url: URL
-  private let forPlayback: Bool
+  private var readyOnCommit: Bool
   @ObservationIgnored private var opening: Task<Void, Never>?
   @ObservationIgnored var onState: ((State) -> Void)?
   private(set) var state = State.loading {
@@ -28,7 +28,7 @@ extension WKWebView {
 
   init(url: URL, store: WKWebsiteDataStore, forPlayback: Bool = false) {
     self.url = url
-    self.forPlayback = forPlayback
+    readyOnCommit = forPlayback
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = store
     if forPlayback { configuration.mediaTypesRequiringUserActionForPlayback = [] }
@@ -38,7 +38,8 @@ extension WKWebView {
     view.navigationDelegate = self
   }
 
-  func openSuspended() {
+  func openSuspended(readWhenCommitted: Bool = false) {
+    readyOnCommit = readyOnCommit || readWhenCommitted
     opening = Task { [weak self] in
       guard let self else { return }
       await view.setAllMediaPlaybackSuspended(true)
@@ -90,9 +91,9 @@ extension WKWebView {
     decisionHandler(.allow)
   }
 
-  // Playback checks the signed-in media element independently of images and other assets.
+  // Readers with their own readiness checks can start before images finish loading.
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-    if forPlayback { state = .ready }
+    if readyOnCommit { state = .ready }
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

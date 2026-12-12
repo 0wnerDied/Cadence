@@ -21,11 +21,13 @@ struct MainWindow: View {
           switch workspace.route {
           case .artistSongs(let link):
             ArtistSongList(artist: link).id(link.browse).id(workspace.reload)
+          case .section(.home): HomeView()
           case .section(.account): AccountView()
-          case .accountPlaylist(let browse):
-            if let link = workspace.account.profile?.playlists.first(where: { $0.browse == browse })
-            {
-              LibraryFeedView(source: .playlist(link)).id(browse).id(workspace.reload)
+          case .accountPlaylist(let original):
+            if let profile = workspace.account.profile {
+              let link =
+                profile.playlists.first(where: { $0.browse == original.browse }) ?? original
+              LibraryFeedView(source: .playlist(link)).id(link).id(workspace.reload)
             } else {
               AccountView()
             }
@@ -91,6 +93,9 @@ struct MainWindow: View {
       return .ignored
     }
     .onAppear { workspace.account.restore() }
+    .onChange(of: workspace.account.connected) { _, connected in
+      if !connected { workspace.forgetAccountViews() }
+    }
     .alert(
       "Could not play top songs",
       isPresented: Binding(

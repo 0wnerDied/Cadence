@@ -159,7 +159,14 @@ extension CollectionLink {
   }
 
   public static func artworkURL(_ value: String) -> URL? {
-    Node(string: value).httpsURL(domains: ["ytimg.com", "ggpht.com", "googleusercontent.com"])
+    let source = Node(string: value)
+    if let cdn = source.httpsURL(domains: ["ytimg.com", "ggpht.com", "googleusercontent.com"]) {
+      return cdn
+    }
+    guard let mix = source.httpsURL(domains: ["music.youtube.com"]),
+      mix.host() == "music.youtube.com", mix.path(percentEncoded: true) == "/image/mixart"
+    else { return nil }
+    return mix
   }
 
   public static func playlist(id: String, title: String, image: String?) -> CollectionLink? {

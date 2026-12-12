@@ -66,10 +66,10 @@ struct PlaylistChoices: Identifiable {
           if workspace.route == .section(.favorites) { workspace.refresh() }
         case .create, .rename, .delete:
           if case .delete(let list) = action {
-            let removed = Route.accountPlaylist(list.browse)
-            if workspace.route == removed { workspace.select(.account) }
-            workspace.path.removeAll { $0 == removed }
-            workspace.ahead.removeAll { $0 == removed }
+            let removed: (Route) -> Bool = { $0.playlist?.browse == list.browse }
+            if removed(workspace.route) { workspace.select(.account) }
+            workspace.path.removeAll(where: removed)
+            workspace.ahead.removeAll(where: removed)
           }
           account.refresh()
         case .add, .remove:
