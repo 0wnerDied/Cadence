@@ -200,7 +200,6 @@ private struct Header: View {
       }
       .padding(.leading, 94)
       .frame(maxWidth: .infinity, alignment: .leading)
-      SearchField().zIndex(1)
       HStack(spacing: 8) {
         Button("Refresh", systemImage: "arrow.clockwise") { workspace.refresh() }
           .buttonStyle(TransportStyle())
@@ -215,6 +214,7 @@ private struct Header: View {
       .controlGlass().fixedSize()
       .padding(.trailing, 20)
     }
+    .overlay { SearchField() }
     .labelStyle(.iconOnly)
     .buttonStyle(.plain)
     .menuStyle(.borderlessButton)

@@ -4,13 +4,10 @@ struct SearchField: View {
   @Environment(Workspace.self) private var workspace
   @Environment(\.palette) private var palette
   @Environment(\.colorSchemeContrast) private var contrast
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @FocusState private var focused: Bool
   @State private var suggestions: [String] = []
   @State private var selected: String?
   @State private var clearing = false
-  @State private var hovering = false
-  @State private var cleared = false
 
   private var history: Bool { workspace.search.isEmpty }
   private var items: [String] {
@@ -22,59 +19,33 @@ struct SearchField: View {
   private var ink: Color { .primary.opacity(contrast == .increased ? 1 : 0.76) }
 
   var body: some View {
-    let expanded = hovering || workspace.focusSearch || !history
     VStack(spacing: 6) {
-      HStack(spacing: 0) {
-        if workspace.focusSearch || !history {
-          editor
-        } else {
-          Button {
-            workspace.focusSearch = true
-          } label: {
-            Image(systemName: "magnifyingglass")
-              .frame(width: controlSize)
-              .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-              .contentShape(Capsule())
+      editor
+        .foregroundStyle(.primary)
+        .frame(width: fieldWidth)
+        .controlGlass()
+        .overlay {
+          if workspace.focusSearch || contrast == .increased {
+            Capsule().strokeBorder(
+              contrast == .increased ? Color.primary : palette.accent,
+              lineWidth: contrast == .increased ? 2 : 1.5
+            )
+            .allowsHitTesting(false)
           }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Search YouTube Music")
-          .help("Search YouTube Music")
         }
-      }
-      .foregroundStyle(.primary)
-      .frame(width: expanded ? fieldWidth : controlSize, height: controlSize)
-      .controlGlass(interactive: !workspace.focusSearch && history)
-      .overlay {
-        if workspace.focusSearch || contrast == .increased {
-          Capsule().strokeBorder(
-            contrast == .increased ? Color.primary : palette.accent,
-            lineWidth: contrast == .increased ? 2 : 1.5
-          )
-          .allowsHitTesting(false)
-        }
-      }
       if focused && !items.isEmpty { results }
     }
     .fixedSize(horizontal: false, vertical: true)
-    .onHover { inside in
-      hovering = inside
-      if !inside && history && cleared { dismiss() }
-    }
     .background {
       if focused { SearchRegion(dismiss: dismiss) }
     }
     .frame(height: controlSize, alignment: .top)
-    .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: expanded)
-    .onChange(of: workspace.focusSearch) { _, value in focused = value }
+    .onChange(of: workspace.focusSearch, initial: true) { _, value in focused = value }
     .onChange(of: focused) { _, value in
       workspace.focusSearch = value
-      if !value {
-        selected = nil
-        cleared = false
-      }
+      if !value { selected = nil }
     }
     .onChange(of: workspace.search) {
-      cleared = workspace.focusSearch && history && hovering
       selected = nil
       suggestions = []
     }
@@ -105,7 +76,6 @@ struct SearchField: View {
         .textFieldStyle(.plain)
         .accessibilityLabel("Search YouTube Music")
         .focused($focused)
-        .onAppear { focused = workspace.focusSearch }
         .onSubmit { submit(selected) }
         .onKeyPress(.downArrow) { moveSelection(by: 1) }
         .onKeyPress(.upArrow) { moveSelection(by: -1) }
@@ -195,7 +165,6 @@ struct SearchField: View {
   }
 
   private func dismiss() {
-    cleared = false
     selected = nil
     focused = false
     workspace.focusSearch = false
