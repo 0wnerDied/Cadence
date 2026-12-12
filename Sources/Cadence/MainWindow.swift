@@ -7,6 +7,7 @@ struct MainWindow: View {
   @Environment(Player.self) private var player
   @Environment(\.colorScheme) private var mode
   @AppStorage("theme") private var theme = Theme.apple
+  @State private var keyboardNavigation = false
 
   var body: some View {
     let palette = Palette(theme: theme, mode: mode)
@@ -43,6 +44,11 @@ struct MainWindow: View {
     }
     .background(palette.base)
     .environment(\.palette, palette)
+    .focusEffectDisabled(!keyboardNavigation)
+    .onKeyPress(.tab) {
+      keyboardNavigation = true
+      return .ignored
+    }
     .sheet(
       isPresented: Binding(
         get: { workspace.account.showingLogin }, set: { workspace.account.showingLogin = $0 })
@@ -131,7 +137,6 @@ private struct Header: View {
       }
       .padding(.leading, 94)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .focusEffectDisabled()
       HStack(spacing: 9) {
         Image(systemName: "magnifyingglass")
         TextField("Search YouTube Music", text: $workspace.search)
@@ -164,7 +169,6 @@ private struct Header: View {
           .frame(width: 28, height: 32)
           .disabled(workspace.route.request == nil)
           .help("Refresh")
-          .focusable(false)
         Divider().frame(height: 16)
         AppearanceMenus()
           .fixedSize()
@@ -173,7 +177,6 @@ private struct Header: View {
       .fixedSize()
       .padding(.trailing, 20)
       .frame(maxWidth: .infinity, alignment: .trailing)
-      .focusEffectDisabled()
     }
     .labelStyle(.iconOnly)
     .buttonStyle(.plain)
