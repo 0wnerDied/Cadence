@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 import MediaPlayer
 import Music
@@ -63,7 +62,7 @@ public enum Phase: Equatable, Sendable {
   public var volume: Double = 1 {
     didSet {
       let level = min(1, max(0, volume))
-      if let account { account.setVolume(level) } else { output.volume = Float(level) }
+      account.setVolume(level)
     }
   }
   public var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
@@ -76,49 +75,21 @@ public enum Phase: Equatable, Sendable {
     return previousIndices + [index] + remaining.reversed()
   }
 
-  private let account: (any AccountPlayback)?
-  @ObservationIgnored private lazy var output = AVPlayer()
+  private let account: any AccountPlayback
   private var attached = false
-  private let upcoming = UpcomingTrack()
   private var remaining: [Int] = []
   private var previousIndices: [Int] = []
   private var requested = false
   public private(set) var generation = UUID()
-  @ObservationIgnored private var loader: MediaLoader?
-  @ObservationIgnored private var lookup: Task<Void, Never>?
   @ObservationIgnored private var deadline: Task<Void, Never>?
-  @ObservationIgnored private var seekID: UUID?
-  @ObservationIgnored private var resumePosition: Double?
-  @ObservationIgnored private var clock: Any?
-  @ObservationIgnored private var observation: NSKeyValueObservation?
-  @ObservationIgnored private var status: NSKeyValueObservation?
-  @ObservationIgnored private var notifications: [NSObjectProtocol] = []
   @ObservationIgnored private var commands: [(MPRemoteCommand, Any)] = []
 
-  public init(client: MusicClient, library: Library, account: (any AccountPlayback)? = nil) {
+  public init(client: MusicClient, library: Library, account: any AccountPlayback) {
     self.client = client
     self.library = library
     self.account = account
     if let snapshot = library.lastPlayback() {
       restore(snapshot)
-    }
-    guard account == nil else { return }
-    observation = output.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
-      Task { @MainActor in self?.updatePlayback() }
-    }
-    clock = output.addPeriodicTimeObserver(
-      forInterval: CMTime(value: 1, timescale: 2), queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated {
-        guard let self, self.output.currentItem != nil, self.seekID == nil,
-          self.resumePosition == nil
-        else { return }
-        let seconds = self.output.currentTime().seconds
-        if seconds.isFinite {
-          self.timeline.elapsed = max(seconds, 0)
-          if self.phase == .playing { self.refreshPreparation() }
-        }
-      }
     }
   }
 
@@ -266,30 +237,15 @@ public enum Phase: Equatable, Sendable {
     switch phase {
     case .playing, .resolving, .buffering, .signingIn:
       requested = false
-      upcoming.cancel()
-      if let account {
-        if attached { account.pause() } else { detachItem() }
-      } else if output.currentItem == nil {
-        detachItem()
-      } else {
-        output.pause()
-      }
+      if attached { account.pause() } else { detachItem() }
       phase = .paused
-    case .paused:
-      if let account, attached {
-        requested = true
-        phase = .buffering
-        account.play()
-      } else if account != nil || output.currentItem == nil {
-        load(resuming: timeline.elapsed)
-        return
-      } else {
-        requested = true
-        phase = .buffering
-        if resumePosition == nil { output.play() }
-      }
-    case .failed:
+    case .paused where attached:
+      requested = true
+      phase = .buffering
+      account.play()
+    case .paused, .failed:
       load(resuming: timeline.elapsed)
+      return
     case .ended, .idle:
       load()
     }
@@ -301,28 +257,7 @@ public enum Phase: Equatable, Sendable {
     let seconds = min(max(target, 0), timeline.duration)
     if phase == .ended { phase = .paused }
     timeline.elapsed = seconds
-    if let account {
-      if attached { account.seek(to: seconds) }
-      updateNowPlaying()
-      return
-    }
-    if output.currentItem == nil {
-      updateNowPlaying()
-      return
-    }
-    refreshPreparation()
-    let id = UUID()
-    seekID = id
-    output.seek(
-      to: CMTime(seconds: seconds, preferredTimescale: 600),
-      toleranceBefore: .zero, toleranceAfter: .zero
-    ) { [weak self] _ in
-      Task { @MainActor in
-        guard let self, self.seekID == id else { return }
-        self.seekID = nil
-        self.updateNowPlaying()
-      }
-    }
+    if attached { account.seek(to: seconds) }
     updateNowPlaying()
   }
 
@@ -333,88 +268,39 @@ public enum Phase: Equatable, Sendable {
 
   private func refreshPreparation() {
     let offset = shuffle ? remaining.last : (index + 1 < queue.count ? index + 1 : 0)
-    if let account {
-      if phase == .playing || phase == .paused, attached, canAdvance,
-        let offset, queue.indices.contains(offset), offset != index
-      {
-        account.prepare(queue[offset])
-      } else {
-        account.prepare(nil)
-      }
-      return
+    if phase == .playing || phase == .paused, attached, canAdvance,
+      let offset, queue.indices.contains(offset), offset != index
+    {
+      account.prepare(queue[offset])
+    } else {
+      account.prepare(nil)
     }
-    let left = timeline.duration - timeline.elapsed
-    guard phase == .playing, timeline.duration > 0, left <= 16, loop != .track, canAdvance else {
-      upcoming.cancel()
-      return
-    }
-    guard let offset, queue.indices.contains(offset), offset != index else {
-      upcoming.cancel()
-      return
-    }
-    upcoming.prepare(queue[offset], using: client)
   }
 
   private func detachItem(keeping track: Track? = nil) {
-    lookup?.cancel()
-    lookup = nil
     phase = .idle
-    seekID = nil
-    resumePosition = nil
     canSeek = false
     generation = UUID()
-    if let account {
-      attached = false
-      account.stop(keeping: track)
-      return
-    }
-    status = nil
-    for token in notifications { NotificationCenter.default.removeObserver(token) }
-    notifications.removeAll()
-    output.pause()
-    output.replaceCurrentItem(with: nil)
-    loader?.stop()
-    loader = nil
-    upcoming.cancel()
+    attached = false
+    account.stop(keeping: track)
   }
 
   private func load(resuming position: Double = 0) {
     guard let current else { return }
-    let prepared = upcoming.take(for: current)
     detachItem(keeping: current)
-    resumePosition = position > 0 ? position : nil
     timeline.elapsed = position
     if position == 0 { timeline.duration = Double(current.duration ?? 0) }
-    phase = .resolving
+    phase = .signingIn
     requested = true
     updateNowPlaying()
     let revision = generation
-    if let account {
-      phase = .signingIn
-      account.start(current, position: position, volume: volume) { [weak self] event in
-        guard let self, self.generation == revision else { return }
-        self.handle(event)
-      }
-      return
-    }
-    if let prepared {
-      install(prepared, revision: revision)
-      return
-    }
-    lookup = Task { [weak self, client] in
-      do {
-        let stream = try await client.stream(for: current)
-        guard let self, self.generation == revision else { return }
-        self.install(MediaLoader(stream: stream), revision: revision)
-      } catch {
-        guard let self, self.generation == revision else { return }
-        self.fail(error)
-      }
+    account.start(current, position: position, volume: volume) { [weak self] event in
+      guard let self, self.generation == revision else { return }
+      self.handle(event)
     }
   }
 
   public func disconnectAccount() {
-    guard account != nil else { return }
     requested = false
     detachItem()
     if current != nil { phase = .paused }
@@ -476,82 +362,7 @@ public enum Phase: Equatable, Sendable {
     updateNowPlaying()
   }
 
-  private func install(_ loader: MediaLoader, revision: UUID) {
-    if let seconds = loader.duration, seconds > 0 { timeline.duration = Double(seconds) }
-    self.loader = loader
-    phase = .buffering
-    let item = loader.item()
-    observe(item, revision: revision)
-    output.replaceCurrentItem(with: item)
-    if requested && resumePosition == nil { output.play() }
-  }
-
-  private func observe(_ item: AVPlayerItem, revision: UUID) {
-    status = item.observe(\.status, options: [.new]) { [weak self] _, _ in
-      Task { @MainActor in
-        guard let self, self.generation == revision else { return }
-        self.updatePlayback()
-      }
-    }
-    for name in [
-      AVPlayerItem.didPlayToEndTimeNotification, AVPlayerItem.failedToPlayToEndTimeNotification,
-    ] {
-      let token = NotificationCenter.default.addObserver(forName: name, object: item, queue: .main)
-      {
-        [weak self] _ in
-        MainActor.assumeIsolated {
-          guard let self, self.generation == revision else { return }
-          if name == AVPlayerItem.didPlayToEndTimeNotification {
-            self.finish()
-          } else {
-            self.fail(self.output.currentItem?.error)
-          }
-        }
-      }
-      notifications.append(token)
-    }
-  }
-
-  private func updatePlayback() {
-    guard let item = output.currentItem, let current else { return }
-    if item.status == .failed {
-      fail(item.error)
-      return
-    }
-    if item.duration.seconds.isFinite, item.duration.seconds > 0 {
-      timeline.duration = item.duration.seconds
-    }
-    canSeek = item.status == .readyToPlay && timeline.duration > 0
-    if let position = resumePosition, item.status == .readyToPlay {
-      resumePosition = nil
-      if canSeek, position < timeline.duration { seek(to: position) }
-      if requested { output.play() }
-    }
-    guard requested else { return }
-    if output.timeControlStatus == .playing {
-      phase = .playing
-      library.heard(current)
-    } else {
-      phase = .buffering
-    }
-    updateNowPlaying()
-  }
-
-  private func finish() {
-    if loop == .track {
-      seek(to: 0)
-      output.play()
-    } else if canAdvance {
-      next()
-    } else {
-      requested = false
-      upcoming.cancel()
-      phase = .ended
-      updateNowPlaying()
-    }
-  }
-
-  private func fail(_ error: Error?) {
+  private func fail(_ error: Error) {
     requested = false
     let resolving = phase == .resolving
     detachItem()
@@ -561,7 +372,7 @@ public enum Phase: Equatable, Sendable {
           ? String(localized: "The track request timed out. Try again.")
           : String(localized: "Audio buffering timed out. Retry or choose another track."))
     } else {
-      phase = .failed(error?.localizedDescription ?? MusicError.noStream.localizedDescription)
+      phase = .failed(error.localizedDescription)
     }
     updateNowPlaying()
   }
@@ -620,9 +431,6 @@ public enum Phase: Equatable, Sendable {
   public func shutdown() {
     if current != nil { library.savePlayback(PlaybackSnapshot(self)) }
     detachItem()
-    if let clock { output.removeTimeObserver(clock) }
-    clock = nil
-    observation = nil
     releaseMediaKeys()
   }
 

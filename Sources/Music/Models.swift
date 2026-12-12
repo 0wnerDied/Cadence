@@ -106,19 +106,10 @@ public struct Page: Sendable {
   public let subtitle: String?
 }
 
-public struct Stream: Sendable {
-  public let url: URL
-  public let userAgent: String
-  public let audioOnly: Bool
-  public let duration: Int?
-}
-
 public enum MusicError: LocalizedError {
   case http(Int)
   case invalidResponse
   case unavailable(String?)
-  case verification
-  case noStream
   case tooLarge
 
   public var errorDescription: String? {
@@ -129,10 +120,6 @@ public enum MusicError: LocalizedError {
       String(localized: "YouTube Music returned an unreadable response.")
     case .unavailable(let reason):
       reason ?? String(localized: "This track is unavailable.")
-    case .verification:
-      String(localized: "YouTube requires verification. Open this song in YouTube Music here.")
-    case .noStream:
-      String(localized: "YouTube did not offer a compatible audio stream.")
     case .tooLarge:
       String(localized: "The response exceeded the size limit.")
     }

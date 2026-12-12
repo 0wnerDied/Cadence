@@ -30,7 +30,7 @@
 
 提交后只检查网站返回的页面、控件或提示，超时后由用户刷新核实。歌曲评价还要在新页面读回按键状态。退出账号时取消待处理的操作，释放页面。
 
-播放队列按出现位置区分重复曲目。每次切歌使旧页面回调失效，历史从播放事件开始记录。独立的 AVPlayer 路径仍可用于公开流测试。应用启动时固定选用账号播放器，关闭匿名媒体预取和失败回退。
+播放队列按出现位置区分重复曲目。每次切歌使旧页面回调失效，历史从播放事件开始记录。播放和预备下一首共用账号播放器。
 
 播放开始后，队列为下一首准备一个暂停媒体的页面。队列顺序改变时重新核对目标，切歌时只接管曲目标识匹配的页面。播放器在页面提交后开始检查登录状态和媒体元素，确认成功后才允许媒体播放。清空队列、退出账号或关闭应用时释放预备页。
 
@@ -42,7 +42,7 @@
 
 ## 参考
 
-界面与交互参考 [Metrolist](https://github.com/MetrolistGroup/Metrolist)。目录和媒体请求参考 [InnerTubeX 的客户端定义](https://github.com/MetrolistGroup/innertubex/blob/96a4731632ef132eee52c8bdfd028c2dd62e194a/src/commonMain/kotlin/com/metrolist/innertubex/models/YouTubeClient.kt)。这些非公开接口可能随服务端变化。
+界面与交互参考 [Metrolist](https://github.com/MetrolistGroup/Metrolist)。目录请求参考 [InnerTubeX 的客户端定义](https://github.com/MetrolistGroup/innertubex/blob/96a4731632ef132eee52c8bdfd028c2dd62e194a/src/commonMain/kotlin/com/metrolist/innertubex/models/YouTubeClient.kt)。这些非公开接口可能随服务端变化。
 
 ## 验证
 
