@@ -33,11 +33,17 @@ struct PlayerBar: View {
       }
       HStack(spacing: 18) {
         HStack(spacing: 12) {
-          Artwork(url: player.current?.artwork, size: 56)
+          if workspace.playback.page != nil {
+            PlayerCover(expanded: false)
+          } else {
+            Artwork(url: player.current?.artwork, size: 56)
+          }
           if let current = player.current {
             VStack(alignment: .leading, spacing: 5) {
               Text(verbatim: current.title).font(.system(size: 14, weight: .semibold))
-              if player.phase.waiting {
+              if player.phase == .signingIn {
+                Text("Checking sign-in…").font(.callout).foregroundStyle(.secondary)
+              } else if player.phase.waiting {
                 HStack(spacing: 6) {
                   ProgressView().controlSize(.mini)
                   Text(player.phase == .resolving ? "Connecting…" : "Buffering…")

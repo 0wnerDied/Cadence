@@ -19,13 +19,18 @@ extension WKWebView {
 
   let view: WKWebView
   private let url: URL
-  private(set) var state = State.loading
+  @ObservationIgnored var onState: ((State) -> Void)?
+  private(set) var state = State.loading {
+    didSet { onState?(state) }
+  }
 
-  init(url: URL, store: WKWebsiteDataStore) {
+  init(url: URL, store: WKWebsiteDataStore, forPlayback: Bool = false) {
     self.url = url
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = store
-    view = WKWebView(frame: .zero, configuration: configuration)
+    if forPlayback { configuration.mediaTypesRequiringUserActionForPlayback = [] }
+    view = WKWebView(
+      frame: NSRect(x: 0, y: 0, width: 960, height: 600), configuration: configuration)
     super.init()
     view.navigationDelegate = self
   }
@@ -47,6 +52,7 @@ extension WKWebView {
   }
 
   func close() {
+    onState = nil
     view.navigationDelegate = nil
     view.stopLoading()
     view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
@@ -126,7 +132,7 @@ struct MusicSheet: View {
   }
 }
 
-private struct MusicSite: NSViewRepresentable {
+struct MusicSite: NSViewRepresentable {
   let view: WKWebView
   func makeNSView(context: Context) -> WKWebView { view }
   func updateNSView(_ nsView: WKWebView, context: Context) {}

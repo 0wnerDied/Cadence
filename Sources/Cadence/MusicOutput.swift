@@ -1,0 +1,166 @@
+import Music
+import Playback
+import WebKit
+
+@MainActor @Observable final class MusicOutput: NSObject, AccountPlayback, WKScriptMessageHandler {
+  let account: Account
+  private(set) var page: MusicPage?
+  var expanded = false
+  @ObservationIgnored private var task: Task<Void, Never>?
+  @ObservationIgnored private var receive: (@MainActor (AccountEvent) -> Void)?
+  @ObservationIgnored private var volume: Double = 1
+  @ObservationIgnored private var listening = false
+
+  init(account: Account) {
+    self.account = account
+  }
+
+  func start(
+    _ track: Track, position: Double, volume: Double,
+    notify: @escaping @MainActor (AccountEvent) -> Void
+  ) {
+    self.volume = volume
+    receive = notify
+    account.requireSignIn { [weak self] result in
+      guard let self else { return }
+      switch result {
+      case .failure(let error):
+        notify(error is CancellationError ? .cancelled : .failed(error))
+      case .success:
+        guard let url = track.shareURL else { return notify(.failed(MusicError.invalidResponse)) }
+        notify(.connecting)
+        let page = MusicPage(url: url, store: account.store, forPlayback: true)
+        self.page = page
+        page.view.configuration.userContentController.add(
+          self, contentWorld: .defaultClient, name: "cadencePlayback")
+        page.onState = { [weak self, weak page] state in
+          guard let self, let page, self.page === page else { return }
+          switch state {
+          case .loading: break
+          case .ready:
+            task?.cancel()
+            task = Task { [weak self] in
+              await self?.connect(page, id: track.id, position: position)
+            }
+          case .failed: notify(.failed(LoginFailure.unavailable))
+          case .signIn: expire()
+          }
+        }
+        task = Task {
+          await page.view.setAllMediaPlaybackSuspended(true)
+          guard !Task.isCancelled else { return }
+          await page.open()
+        }
+      }
+    }
+  }
+
+  private func expire() {
+    account.sessionExpired()
+    receive?(.failed(LoginFailure.signedOut))
+  }
+
+  private func connect(_ page: MusicPage, id: String, position: Double) async {
+    let view = page.view
+    do {
+      var guest = false
+      for _ in 0..<50 {
+        try Task.checkCancellation()
+        let status = try await view.callAsyncJavaScript(
+          MusicControls.readiness, arguments: ["id": id], in: nil, contentWorld: .defaultClient)
+        try Task.checkCancellation()
+        if status as? String == "ready" {
+          receive?(.buffering)
+          await view.setAllMediaPlaybackSuspended(false)
+          try Task.checkCancellation()
+          listening = true
+          _ = try await view.callAsyncJavaScript(
+            MusicControls.attach, arguments: ["position": position, "level": volume, "id": id],
+            in: nil, contentWorld: .defaultClient)
+          return
+        }
+        if status as? String == "guest" {
+          if guest { return expire() }
+          guest = true
+        } else {
+          guest = false
+        }
+        try await Task.sleep(for: .milliseconds(250))
+      }
+      receive?(.failed(LoginFailure.unconfirmed))
+    } catch {
+      if !Task.isCancelled { receive?(.failed(LoginFailure.unavailable)) }
+    }
+  }
+
+  func userContentController(
+    _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
+  ) {
+    guard listening, let page, message.webView === page.view, message.frameInfo.isMainFrame,
+      message.frameInfo.securityOrigin.protocol == "https",
+      message.frameInfo.securityOrigin.host == "music.youtube.com",
+      let data = message.body as? [String: Any], let event = data["event"] as? String
+    else { return }
+    switch event {
+    case "playing": receive?(.playing)
+    case "changed":
+      guard let id = data["id"] as? String, let title = data["title"] as? String,
+        let track = Track.nowPlaying(
+          id: id, title: title, artist: data["artist"] as? String ?? "",
+          image: data["image"] as? String)
+      else { return }
+      receive?(.changed(track))
+    case "show": expanded = true
+    case "pause": receive?(.paused)
+    case "waiting": receive?(.buffering)
+    case "ended": receive?(.ended)
+    case "prompt":
+      expanded = true
+      receive?(.paused)
+    case "time":
+      guard let elapsed = data["elapsed"] as? Double, let duration = data["duration"] as? Double
+      else { return }
+      receive?(
+        .position(seconds: elapsed, duration: duration, seekable: data["seekable"] as? Bool == true)
+      )
+    default: break
+    }
+  }
+
+  func play() { send("play") }
+  func pause() { send("pause") }
+  func seek(to seconds: Double) { send("seek", value: seconds) }
+  func setVolume(_ volume: Double) {
+    self.volume = volume
+    send("volume", value: volume)
+  }
+
+  private func send(_ command: String, value: Double = 0) {
+    guard let page, listening else { return }
+    Task { [weak self, weak page] in
+      guard let self, let page, self.page === page else { return }
+      do {
+        _ = try await page.view.callAsyncJavaScript(
+          MusicControls.command, arguments: ["command": command, "value": value],
+          in: nil, contentWorld: .defaultClient)
+      } catch {
+        guard self.page === page else { return }
+        expanded = true
+        receive?(.paused)
+      }
+    }
+  }
+
+  func stop() {
+    account.cancelPendingPlayback()
+    task?.cancel()
+    task = nil
+    receive = nil
+    listening = false
+    page?.view.configuration.userContentController.removeScriptMessageHandler(
+      forName: "cadencePlayback", contentWorld: .defaultClient)
+    page?.close()
+    page = nil
+    expanded = false
+  }
+}

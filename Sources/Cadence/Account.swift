@@ -11,6 +11,8 @@ import WebKit
   private(set) var error: LoginFailure?
   private(set) var signingOut = false
   private var browser: LoginBrowser?
+  @ObservationIgnored var disconnected: (() -> Void)?
+  @ObservationIgnored private var pending: ((Result<Void, Error>) -> Void)?
   var login: LoginBrowser? { browser?.purpose == .signIn ? browser : nil }
   var connected: Bool { profile != nil }
   var refreshing: Bool { browser?.purpose == .restore }
@@ -28,6 +30,21 @@ import WebKit
   func signIn() { start(.signIn) }
   func refresh() { start(.restore) }
 
+  func requireSignIn(_ ready: @escaping (Result<Void, Error>) -> Void) {
+    guard !signingOut else { return ready(.failure(CancellationError())) }
+    if connected { return ready(.success(())) }
+    pending = ready
+    if browser == nil { start(canSignOut ? .restore : .signIn) }
+  }
+
+  func cancelPendingPlayback() { pending = nil }
+
+  func sessionExpired() {
+    profile = nil
+    defaults.removeObject(forKey: Self.restoreKey)
+    error = .signedOut
+  }
+
   private func start(_ purpose: LoginBrowser.Purpose) {
     guard browser == nil, !signingOut else { return }
     error = nil
@@ -42,11 +59,18 @@ import WebKit
         defaults.set(true, forKey: Self.restoreKey)
       case .failure(let failure):
         if case .signedOut = failure {
-          profile = nil
-          defaults.removeObject(forKey: Self.restoreKey)
+          sessionExpired()
+          if purpose == .restore, pending != nil {
+            start(.signIn)
+            return
+          }
+          if pending == nil { disconnected?() }
         }
         error = failure
       }
+      let callback = pending
+      pending = nil
+      callback?(result.map { _ in () }.mapError { $0 as Error })
     }
   }
 
@@ -54,11 +78,15 @@ import WebKit
     guard let login else { return }
     login.stop()
     browser = nil
+    let callback = pending
+    pending = nil
+    callback?(.failure(CancellationError()))
   }
 
   func signOut() {
     guard !signingOut else { return }
     signingOut = true
+    disconnected?()
     browser?.stop()
     browser = nil
     profile = nil

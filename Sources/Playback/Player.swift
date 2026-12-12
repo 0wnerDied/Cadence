@@ -9,7 +9,7 @@ public enum Loop: String, CaseIterable, Codable, Sendable {
 }
 
 public enum Phase: Equatable, Sendable {
-  case idle, resolving, buffering, playing, paused, ended
+  case idle, signingIn, resolving, buffering, playing, paused, ended
   case failed(String)
 
   public var waiting: Bool { self == .resolving || self == .buffering }
@@ -54,10 +54,13 @@ public enum Phase: Equatable, Sendable {
     }
   }
   public var volume: Double = 1 {
-    didSet { output.volume = Float(min(1, max(0, volume))) }
+    didSet {
+      let level = min(1, max(0, volume))
+      if let account { account.setVolume(level) } else { output.volume = Float(level) }
+    }
   }
   public var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
-  public var active: Bool { phase == .playing || phase.waiting }
+  public var active: Bool { phase == .playing || phase.waiting || phase == .signingIn }
   public var canAdvance: Bool {
     current != nil && (loop == .queue || (shuffle ? !remaining.isEmpty : index < queue.count - 1))
   }
@@ -66,7 +69,9 @@ public enum Phase: Equatable, Sendable {
     return previousIndices + [index] + remaining.reversed()
   }
 
-  private let output = AVPlayer()
+  private let account: (any AccountPlayback)?
+  @ObservationIgnored private lazy var output = AVPlayer()
+  private var attached = false
   private let upcoming = UpcomingTrack()
   private var remaining: [Int] = []
   private var previousIndices: [Int] = []
@@ -83,12 +88,14 @@ public enum Phase: Equatable, Sendable {
   @ObservationIgnored private var notifications: [NSObjectProtocol] = []
   @ObservationIgnored private var commands: [(MPRemoteCommand, Any)] = []
 
-  public init(client: MusicClient, library: Library) {
+  public init(client: MusicClient, library: Library, account: (any AccountPlayback)? = nil) {
     self.client = client
     self.library = library
+    self.account = account
     if let snapshot = library.lastPlayback() {
       restore(snapshot)
     }
+    guard account == nil else { return }
     observation = output.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
       Task { @MainActor in self?.updatePlayback() }
     }
@@ -250,19 +257,30 @@ public enum Phase: Equatable, Sendable {
   public func toggle() {
     guard current != nil else { return }
     switch phase {
-    case .playing, .resolving, .buffering:
+    case .playing, .resolving, .buffering, .signingIn:
       requested = false
       upcoming.cancel()
-      if output.currentItem == nil { detachItem() } else { output.pause() }
+      if let account {
+        if attached { account.pause() } else { detachItem() }
+      } else if output.currentItem == nil {
+        detachItem()
+      } else {
+        output.pause()
+      }
       phase = .paused
     case .paused:
-      guard output.currentItem != nil else {
+      if let account, attached {
+        requested = true
+        phase = .buffering
+        account.play()
+      } else if account != nil || output.currentItem == nil {
         load(resuming: timeline.elapsed)
         return
+      } else {
+        requested = true
+        phase = .buffering
+        if resumePosition == nil { output.play() }
       }
-      requested = true
-      phase = .buffering
-      if resumePosition == nil { output.play() }
     case .failed:
       load(resuming: timeline.elapsed)
     case .ended, .idle:
@@ -276,6 +294,11 @@ public enum Phase: Equatable, Sendable {
     let seconds = min(max(target, 0), timeline.duration)
     if phase == .ended { phase = .paused }
     timeline.elapsed = seconds
+    if let account {
+      if attached { account.seek(to: seconds) }
+      updateNowPlaying()
+      return
+    }
     if output.currentItem == nil {
       updateNowPlaying()
       return
@@ -302,6 +325,7 @@ public enum Phase: Equatable, Sendable {
   }
 
   private func refreshPreparation() {
+    guard account == nil else { return }
     let left = timeline.duration - timeline.elapsed
     guard phase == .playing, timeline.duration > 0, left <= 16, loop != .track, canAdvance else {
       upcoming.cancel()
@@ -323,6 +347,11 @@ public enum Phase: Equatable, Sendable {
     resumePosition = nil
     canSeek = false
     generation = UUID()
+    if let account {
+      attached = false
+      account.stop()
+      return
+    }
     status = nil
     for token in notifications { NotificationCenter.default.removeObserver(token) }
     notifications.removeAll()
@@ -344,6 +373,14 @@ public enum Phase: Equatable, Sendable {
     requested = true
     updateNowPlaying()
     let revision = generation
+    if let account {
+      phase = .signingIn
+      account.start(current, position: position, volume: volume) { [weak self] event in
+        guard let self, self.generation == revision else { return }
+        self.handle(event)
+      }
+      return
+    }
     if let prepared {
       install(prepared, revision: revision)
       return
@@ -358,6 +395,67 @@ public enum Phase: Equatable, Sendable {
         self.fail(error)
       }
     }
+  }
+
+  public func disconnectAccount() {
+    guard account != nil else { return }
+    requested = false
+    detachItem()
+    if current != nil { phase = .paused }
+    updateNowPlaying()
+  }
+
+  private func handle(_ event: AccountEvent) {
+    switch event {
+    case .connecting:
+      phase = .resolving
+    case .buffering:
+      if requested { phase = .buffering }
+    case .changed(let track):
+      guard track.id != current?.id else { return }
+      enqueue(track, next: true)
+      if shuffle {
+        previousIndices.append(index)
+        remaining.removeAll { $0 == index + 1 }
+      }
+      index += 1
+      timeline.elapsed = 0
+      timeline.duration = 0
+      canSeek = false
+      if phase == .playing { library.heard(track) }
+    case .playing:
+      attached = true
+      requested = true
+      phase = .playing
+      if let current { library.heard(current) }
+    case .paused:
+      attached = true
+      requested = false
+      phase = .paused
+    case .position(let seconds, let duration, let seekable):
+      guard (0...Double(Int32.max)).contains(duration), (0...duration).contains(seconds) else {
+        return
+      }
+      timeline.elapsed = seconds
+      timeline.duration = duration
+      guard canSeek != seekable else { return }
+      canSeek = seekable
+    case .ended:
+      if loop == .track {
+        load()
+      } else if canAdvance {
+        next()
+      } else {
+        requested = false
+        detachItem()
+        phase = .ended
+      }
+    case .cancelled:
+      disconnectAccount()
+    case .failed(let error):
+      fail(error)
+    }
+    updateNowPlaying()
   }
 
   private func install(_ loader: MediaLoader, revision: UUID) {

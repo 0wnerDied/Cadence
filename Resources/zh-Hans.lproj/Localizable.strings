@@ -31,6 +31,9 @@
 "Playlists" = "歌单";
 "Position" = "播放进度";
 "Connecting…" = "正在连接…";
+"Checking sign-in…" = "正在确认登录…";
+"Show YouTube Music Player" = "展开 YouTube Music 播放器";
+"Collapse Player" = "收起播放器";
 "Buffering…" = "正在缓冲…";
 "The track request timed out. Try again." = "获取歌曲超时，请重试。";
 "Audio buffering timed out. Retry or choose another track." = "音频缓冲超时，请重试或换一首歌。";

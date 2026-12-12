@@ -45,6 +45,18 @@ struct MainWindow: View {
       PlayerBar()
     }
     .background(palette.base)
+    .allowsHitTesting(!workspace.playback.expanded)
+    .accessibilityHidden(workspace.playback.expanded)
+    .overlay {
+      if let page = workspace.playback.page {
+        MusicStage(page: page)
+          .id(page.id)
+          .opacity(workspace.playback.expanded ? 1 : 0)
+          .allowsHitTesting(workspace.playback.expanded)
+          .accessibilityHidden(!workspace.playback.expanded)
+      }
+    }
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: workspace.playback.expanded)
     .environment(\.palette, palette)
     .focusEffectDisabled(!keyboardNavigation)
     .onKeyPress(.tab) {

@@ -46,8 +46,16 @@ enum Panel: String, Identifiable {
 }
 
 @MainActor @Observable final class Workspace {
-  let account = Account()
-  let player = Player(client: MusicClient(), library: Library())
+  let account: Account
+  let playback: MusicOutput
+  let player: Player
+
+  init(account: Account = Account(), library: Library = Library()) {
+    self.account = account
+    playback = MusicOutput(account: account)
+    player = Player(client: MusicClient(), library: library, account: playback)
+    account.disconnected = { [weak player] in player?.disconnectAccount() }
+  }
   var route: Route = .section(.home)
   var path: [Route] = []
   var ahead: [Route] = []
@@ -58,9 +66,16 @@ enum Panel: String, Identifiable {
 
   func openMusic(_ url: URL) {
     guard musicPage == nil, account.login == nil, !account.signingOut else { return }
-    if player.active { player.toggle() }
-    player.releaseMediaKeys()
-    musicPage = MusicPage(url: url, store: account.store)
+    if playback.page != nil, player.current?.shareURL == url {
+      playback.expanded = true
+      return
+    }
+    player.disconnectAccount()
+    account.requireSignIn { [weak self] result in
+      guard let self, case .success = result else { return }
+      player.releaseMediaKeys()
+      musicPage = MusicPage(url: url, store: account.store)
+    }
   }
 
   var reload = UUID()
@@ -82,6 +97,7 @@ enum Panel: String, Identifiable {
   }
 
   func visit(_ next: Route) {
+    playback.expanded = false
     guard next != route else { return }
     ahead.removeAll()
     path.append(route)
@@ -119,7 +135,13 @@ enum Panel: String, Identifiable {
     if case .music(.search(let input, _)) = route { search = input } else { search = "" }
   }
 
-  func show(_ link: CollectionLink) { visit(.music(.collection(link))) }
+  func show(_ link: CollectionLink) {
+    if route == .section(.account), let url = link.playlistURL {
+      openMusic(url)
+    } else {
+      visit(.music(.collection(link)))
+    }
+  }
 
   func toggle(_ requested: Panel) { panel = panel == requested ? nil : requested }
 
