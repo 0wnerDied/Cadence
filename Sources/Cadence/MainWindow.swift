@@ -179,7 +179,7 @@ private struct Header: View {
   @Environment(Workspace.self) private var workspace
 
   var body: some View {
-    HStack(spacing: 16) {
+    HStack(spacing: 10) {
       HStack(spacing: 10) {
         HStack(spacing: 0) {
           Button("Back", systemImage: "chevron.left") { workspace.back() }
@@ -211,7 +211,6 @@ private struct Header: View {
       .padding(.horizontal, 7).padding(.vertical, 2)
       .controlGlass().fixedSize()
       .padding(.trailing, 20)
-      .frame(maxWidth: .infinity, alignment: .trailing)
     }
     .labelStyle(.iconOnly)
     .buttonStyle(.plain)
