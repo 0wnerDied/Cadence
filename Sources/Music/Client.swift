@@ -36,7 +36,7 @@ public actor MusicClient {
       operation = "browse"
       if continuation == nil {
         guard let id = try await tab(for: track, prefix: "MPTR") else {
-          throw MusicError.unavailable(String(localized: "No related music available."))
+          throw MusicError.unavailable(String(interface: "No related music available."))
         }
         body["browseId"] = id
       }

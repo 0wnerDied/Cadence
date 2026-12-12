@@ -68,7 +68,7 @@ enum ArtistLimit: Int, CaseIterable {
         remember(list, for: artist)
         let count = min(limit.rawValue, list.rankedCount)
         guard count > 0 else {
-          throw MusicError.unavailable(String(localized: "No top songs available."))
+          throw MusicError.unavailable(String(interface: "No top songs available."))
         }
         player.shuffle = false
         if player.loop == .track { player.loop = .off }

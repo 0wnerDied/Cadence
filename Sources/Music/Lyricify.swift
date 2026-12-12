@@ -8,7 +8,7 @@ extension TimedLyrics {
     defer { try? file.close() }
     guard let data = try file.read(upToCount: 1_048_577), data.count <= 1_048_576,
       let raw = String(data: data, encoding: .utf8), let lyrics = parse(raw)
-    else { throw MusicError.unavailable(String(localized: "No valid lyric timestamps.")) }
+    else { throw MusicError.unavailable(String(interface: "No valid lyric timestamps.")) }
     return lyrics
   }
 

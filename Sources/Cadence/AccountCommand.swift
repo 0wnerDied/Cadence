@@ -54,15 +54,15 @@ enum AccountEditError: String, LocalizedError {
   case unavailable, ambiguous, unconfirmed, privacy, duplicate, notEditable, noPlaylists
   var errorDescription: String? {
     switch self {
-    case .unavailable: String(localized: "This action is unavailable in YouTube Music.")
-    case .ambiguous: String(localized: "Multiple items match. No change was made.")
+    case .unavailable: String(interface: "This action is unavailable in YouTube Music.")
+    case .ambiguous: String(interface: "Multiple items match. No change was made.")
     case .unconfirmed:
-      String(localized: "YouTube Music did not confirm the change. Refresh before retrying.")
+      String(interface: "YouTube Music did not confirm the change. Refresh before retrying.")
     case .privacy:
-      String(localized: "Could not confirm private visibility. No playlist was created.")
-    case .duplicate: String(localized: "A playlist with this name already exists.")
-    case .notEditable: String(localized: "YouTube Music does not offer editing for this playlist.")
-    case .noPlaylists: String(localized: "Create a private playlist in Account first.")
+      String(interface: "Could not confirm private visibility. No playlist was created.")
+    case .duplicate: String(interface: "A playlist with this name already exists.")
+    case .notEditable: String(interface: "YouTube Music does not offer editing for this playlist.")
+    case .noPlaylists: String(interface: "Create a private playlist in Account first.")
     }
   }
 }

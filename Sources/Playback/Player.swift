@@ -393,8 +393,8 @@ public enum Phase: Equatable, Sendable {
     if (error as? URLError)?.code == .timedOut {
       phase = .failed(
         resolving
-          ? String(localized: "The track request timed out. Try again.")
-          : String(localized: "Audio buffering timed out. Retry or choose another track."))
+          ? String(interface: "The track request timed out. Try again.")
+          : String(interface: "Audio buffering timed out. Retry or choose another track."))
     } else {
       phase = .failed(error.localizedDescription)
     }

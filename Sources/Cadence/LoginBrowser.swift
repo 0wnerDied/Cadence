@@ -1,3 +1,4 @@
+import Music
 import Observation
 import WebKit
 
@@ -8,10 +9,10 @@ enum LoginFailure: LocalizedError {
 
   var errorDescription: String? {
     switch self {
-    case .signedOut: String(localized: "YouTube Music is signed out. Please sign in again.")
+    case .signedOut: String(interface: "YouTube Music is signed out. Please sign in again.")
     case .unconfirmed:
-      String(localized: "Could not confirm your library. Check your sign-in and refresh.")
-    case .unavailable: String(localized: "Could not load YouTube Music. Try again.")
+      String(interface: "Could not confirm your library. Check your sign-in and refresh.")
+    case .unavailable: String(interface: "Could not load YouTube Music. Try again.")
     }
   }
 }

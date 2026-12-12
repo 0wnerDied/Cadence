@@ -115,13 +115,13 @@ public enum MusicError: LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .http(let status):
-      String(localized: "YouTube returned HTTP \(status).")
+      String(interface: "YouTube returned HTTP \(status).")
     case .invalidResponse:
-      String(localized: "YouTube Music returned an unreadable response.")
+      String(interface: "YouTube Music returned an unreadable response.")
     case .unavailable(let reason):
-      reason ?? String(localized: "This track is unavailable.")
+      reason ?? String(interface: "This track is unavailable.")
     case .tooLarge:
-      String(localized: "The response exceeded the size limit.")
+      String(interface: "The response exceeded the size limit.")
     }
   }
 }

@@ -1,3 +1,4 @@
+import Music
 import SwiftUI
 
 enum Appearance: String, CaseIterable {
@@ -130,6 +131,22 @@ extension EnvironmentValues {
   @Entry var palette = Palette(theme: .apple, mode: .light)
 }
 
+struct InterfaceLanguageMenu: View {
+  @AppStorage(InterfaceLanguage.key) private var language = InterfaceLanguage.system
+
+  var body: some View {
+    Menu {
+      Picker("Interface Language", selection: $language) {
+        Text("System").tag(InterfaceLanguage.system)
+        Text(verbatim: "简体中文").tag(InterfaceLanguage.simplifiedChinese)
+        Text(verbatim: "English").tag(InterfaceLanguage.english)
+      }.pickerStyle(.inline)
+    } label: {
+      Label("Interface Language", systemImage: "globe")
+    }
+  }
+}
+
 struct AppearanceMenus: View {
   @AppStorage("theme") private var theme = Theme.apple
   @AppStorage("appearance") private var appearance = Appearance.system
@@ -150,6 +167,8 @@ struct AppearanceMenus: View {
           Label(option.title, systemImage: option.icon).tag(option)
         }
       }.pickerStyle(.inline)
+      Divider()
+      InterfaceLanguageMenu()
     } label: {
       Label("Appearance", systemImage: appearance.icon)
     }

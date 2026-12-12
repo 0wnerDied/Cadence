@@ -76,7 +76,7 @@ struct PlaylistChoices: Identifiable {
         case .add, .remove:
           if case .accountPlaylist = workspace.route { workspace.refresh() }
         }
-        success = String(localized: "Updated in YouTube Music")
+        success = String(interface: "Updated in YouTube Music")
         banner = Task { [weak self] in
           try? await Task.sleep(for: .seconds(3))
           if !Task.isCancelled { self?.success = nil }
