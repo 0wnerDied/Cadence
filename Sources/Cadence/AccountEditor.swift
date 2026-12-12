@@ -61,6 +61,7 @@ struct PlaylistChoices: Identifiable {
       do {
         try await execute(action, account: account)
         try Task.checkCancellation()
+        account.profile?.clearPreviews()
         switch action {
         case .rate:
           if workspace.route == .section(.favorites) { workspace.refresh() }

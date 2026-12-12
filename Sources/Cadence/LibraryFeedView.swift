@@ -11,6 +11,8 @@ struct LibraryFeedView: View {
   let source: LibraryFeed
   @Environment(Workspace.self) private var workspace
   @State private var reader = LibraryReader()
+  @Environment(\.palette) private var palette
+  @State private var shelves: [Shelf] = []
   @State private var tracks: [Track] = []
   @State private var collections: [CollectionLink] = []
   @State private var phase: Phase = .loading(0)
@@ -22,57 +24,65 @@ struct LibraryFeedView: View {
   }
 
   var body: some View {
-    ScrollView {
-      LazyVStack(alignment: .leading, spacing: 26) {
-        if case .playlist(let link) = source {
-          CollectionHeader(link: link) {
-            HStack(spacing: 10) {
-              if !tracks.isEmpty { PlayActions(tracks: tracks) }
-              if editable { PlaylistEditMenu(link: link) }
+    GeometryReader { proxy in
+      let width = max(1, proxy.size.width - 56)
+      let inset = source.isPlaylist || source == .recommendations
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: palette.theme == .spotify ? 21 : 26) {
+          ForEach(shelves.indices, id: \.self) { index in
+            ShelfView(shelf: shelves[index], width: width).equatable().frame(width: width)
+          }
+          if case .playlist(let link) = source {
+            CollectionHeader(link: link) {
+              HStack(spacing: 10) {
+                if !tracks.isEmpty { PlayActions(tracks: tracks) }
+                if editable { PlaylistEditMenu(link: link) }
+              }
             }
+          } else if !tracks.isEmpty {
+            PlayActions(tracks: tracks)
           }
-        } else if !tracks.isEmpty {
-          PlayActions(tracks: tracks)
-        }
-        if !collections.isEmpty {
-          LibraryGrid(links: collections)
-        }
-        if !tracks.isEmpty {
-          TrackList(tracks: tracks).environment(\.editablePlaylist, editablePlaylist)
-        }
-        switch phase {
-        case .loading:
-          ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 32)
-        case .ready(let next):
-          if let next {
-            Color.clear.frame(height: 1).id(next).onAppear { phase = .loading(next) }
-          } else if tracks.isEmpty && collections.isEmpty {
-            ContentUnavailableView("Nothing saved here yet", systemImage: "music.note.list")
-              .frame(height: 240)
+          if !collections.isEmpty {
+            LibraryGrid(links: collections)
           }
-        case .failed(let message):
-          VStack(spacing: 12) {
-            Text(verbatim: message).foregroundStyle(.secondary)
-            Button("Retry") { workspace.refresh() }
+          if !tracks.isEmpty {
+            TrackList(tracks: tracks).environment(\.editablePlaylist, editablePlaylist)
           }
-          .frame(maxWidth: .infinity).padding(.vertical, 32)
+          switch phase {
+          case .loading:
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 32)
+          case .ready(let next):
+            if let next {
+              Color.clear.frame(height: 1).id(next).onAppear { phase = .loading(next) }
+            } else if tracks.isEmpty && collections.isEmpty && shelves.isEmpty {
+              ContentUnavailableView("Nothing saved here yet", systemImage: "music.note.list")
+                .frame(height: 240)
+            }
+          case .failed(let message):
+            VStack(spacing: 12) {
+              Text(verbatim: message).foregroundStyle(.secondary)
+              Button("Retry") { workspace.refresh() }
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 32)
+          }
         }
+        .padding(.horizontal, inset ? 28 : 0).padding(.top, inset ? 24 : 0)
+        .padding(.bottom, 32)
       }
-      .padding(.horizontal, source.isPlaylist ? 28 : 0).padding(.top, source.isPlaylist ? 24 : 0)
-      .padding(.bottom, 32)
     }
     .task(id: phase) {
-      guard case .loading(let start) = phase else { return }
+      guard case .loading(let start) = phase, let profile = workspace.account.profile else {
+        return
+      }
+      if start == 0, let cached = profile.preview(for: source) {
+        display(cached, replacing: true)
+      }
       do {
         let batch = try await reader.read(source, from: start, store: workspace.account.store)
         try Task.checkCancellation()
+        if start == 0 { profile.remember(batch.items, for: source) }
         editable = batch.editable
-        switch batch.items {
-        case .tracks(let songs): tracks.append(contentsOf: songs)
-        case .collections(let links):
-          var seen = Set(collections.map(\.browse))
-          collections.append(contentsOf: links.filter { seen.insert($0.browse).inserted })
-        }
+        display(batch.items, replacing: start == 0)
         phase = .ready(next: batch.next)
       } catch {
         guard !Task.isCancelled else { return }
@@ -82,5 +92,18 @@ struct LibraryFeedView: View {
       }
     }
     .onDisappear { reader.close() }
+  }
+
+  private func display(_ items: LibraryReader.Batch.Items, replacing: Bool) {
+    switch items {
+    case .shelves(let incoming):
+      if replacing { shelves = incoming } else { shelves.append(contentsOf: incoming) }
+    case .tracks(let songs):
+      if replacing { tracks = songs } else { tracks.append(contentsOf: songs) }
+    case .collections(let links):
+      if replacing { collections = [] }
+      var seen = Set(collections.map(\.browse))
+      collections.append(contentsOf: links.filter { seen.insert($0.browse).inserted })
+    }
   }
 }

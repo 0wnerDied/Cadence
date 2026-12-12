@@ -3,7 +3,7 @@ import WebKit
 
 enum LibraryFeed: Hashable {
   case playlist(CollectionLink)
-  case songs, albums, artists, likes, history
+  case songs, albums, artists, likes, history, recommendations
 
   var isPlaylist: Bool {
     if case .playlist = self { return true }
@@ -12,6 +12,7 @@ enum LibraryFeed: Hashable {
 
   var url: URL? {
     switch self {
+    case .recommendations: URL(string: "https://music.youtube.com/")
     case .playlist(let link): link.playlistURL
     case .songs: URL(string: "https://music.youtube.com/library/songs")
     case .albums: URL(string: "https://music.youtube.com/library/albums")
@@ -25,6 +26,7 @@ enum LibraryFeed: Hashable {
 @MainActor final class LibraryReader {
   struct Batch {
     enum Items {
+      case shelves([Shelf])
       case tracks([Track])
       case collections([CollectionLink])
     }
@@ -48,10 +50,15 @@ enum LibraryFeed: Hashable {
     if offset == 0 {
       close()
       let page = MusicPage(url: url, store: store)
+      if source == .recommendations {
+        // Fit a full row of artwork inside the lazy-loading viewport.
+        page.view.setFrameSize(NSSize(width: 1820, height: 1220))
+      }
       self.page = page
       page.openSuspended(readWhenCommitted: true)
     }
     guard let page else { throw CancellationError() }
+    if source == .recommendations { return try await recommendations(on: page, from: offset) }
     let data = try await page.read(
       Self.readRows,
       arguments: ["source": url.absoluteString, "start": offset, "limit": batchSize])

@@ -1,9 +1,22 @@
 import Foundation
 import Music
 
-struct LibrarySnapshot {
+@MainActor final class LibrarySnapshot {
   let avatar: URL?
   let playlists: [CollectionLink]
+
+  // Scope native previews to this account snapshot. Never cache a WebKit
+  // page, edit permission or pagination cursor with the visible rows.
+  private var previews: [LibraryFeed: LibraryReader.Batch.Items] = [:]
+
+  func preview(for source: LibraryFeed) -> LibraryReader.Batch.Items? { previews[source] }
+
+  func remember(_ items: LibraryReader.Batch.Items, for source: LibraryFeed) {
+    if previews.count >= 8, previews[source] == nil { previews.removeAll() }
+    previews[source] = items
+  }
+
+  func clearPreviews() { previews.removeAll() }
 
   init?(_ page: [String: Any]) {
     guard let source = page["avatar"] as? String, !source.isEmpty,

@@ -1,33 +1,8 @@
 import Music
-import WebKit
 
-@MainActor final class RecommendationReader {
-  struct Batch {
-    let shelves: [Shelf]
-    let next: Int?
-  }
-
-  private var page: MusicPage?
-  private let batchSize = 4
-
-  func close() {
-    page?.close()
-    page = nil
-  }
-
-  func read(from offset: Int, store: WKWebsiteDataStore) async throws -> Batch {
-    if offset == 0 {
-      close()
-      guard let url = URL(string: "https://music.youtube.com/") else {
-        throw MusicError.invalidResponse
-      }
-      let page = MusicPage(url: url, store: store)
-      // Give a full row of desktop artwork room to enter the site's viewport.
-      page.view.setFrameSize(NSSize(width: 1820, height: 1220))
-      self.page = page
-      page.openSuspended(readWhenCommitted: true)
-    }
-    guard let page else { throw CancellationError() }
+extension LibraryReader {
+  func recommendations(on page: MusicPage, from offset: Int) async throws -> Batch {
+    let batchSize = 4
     let data = try await page.read(
       Self.readSections, arguments: ["start": offset, "limit": batchSize])
     guard let blocks = data["blocks"] as? [[String: Any]], blocks.count <= batchSize,
@@ -41,7 +16,7 @@ import WebKit
       return Shelf.recommendations(title: title, rows: items)
     }
     if !more { close() }
-    return Batch(shelves: shelves, next: more ? end : nil)
+    return Batch(items: .shelves(shelves), next: more ? end : nil, editable: false)
   }
 
   private static let readSections = """

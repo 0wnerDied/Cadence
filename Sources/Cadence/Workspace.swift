@@ -213,6 +213,7 @@ enum TrackSource {
   }
 
   func refresh() {
+    account.profile?.clearPreviews()
     if let request = route.request { cached[request] = nil }
     if case .artistSongs(let link) = route { cached[.collection(link)] = nil }
     artists.reset()
