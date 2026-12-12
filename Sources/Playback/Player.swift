@@ -1,0 +1,330 @@
+import AVFoundation
+import Foundation
+import MediaPlayer
+import Music
+import Observation
+
+public enum Loop: CaseIterable, Sendable {
+  case off, queue, track
+}
+
+public enum Phase: Equatable, Sendable {
+  case idle, loading, playing, paused, ended
+  case failed(String)
+}
+
+@Observable @MainActor public final class Timeline {
+  public fileprivate(set) var elapsed: Double = 0
+  public fileprivate(set) var duration: Double = 0
+}
+
+@MainActor @Observable public final class Player {
+  public let timeline = Timeline()
+  public let library: Library
+  public let client: MusicClient
+  public private(set) var phase: Phase = .idle
+  public private(set) var queue: [Track] = []
+  public private(set) var index = 0
+  public var loop: Loop = .off { didSet { updateNowPlaying() } }
+  public var shuffle = false {
+    didSet {
+      resetShuffle()
+      updateNowPlaying()
+    }
+  }
+  public var volume: Double = 1 {
+    didSet { output.volume = Float(min(1, max(0, volume))) }
+  }
+  public var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
+  public var active: Bool { phase == .playing || phase == .loading }
+  public var canAdvance: Bool {
+    current != nil && (loop == .queue || (shuffle ? !remaining.isEmpty : index < queue.count - 1))
+  }
+
+  private let output = AVPlayer()
+  private var remaining: [Int] = []
+  private var previousIndices: [Int] = []
+  private var requested = false
+  private var generation = UUID()
+  @ObservationIgnored private var lookup: Task<Void, Never>?
+  @ObservationIgnored private var clock: Any?
+  @ObservationIgnored private var observation: NSKeyValueObservation?
+  @ObservationIgnored private var status: NSKeyValueObservation?
+  @ObservationIgnored private var notifications: [NSObjectProtocol] = []
+  @ObservationIgnored private var commands: [(MPRemoteCommand, Any)] = []
+
+  public init(client: MusicClient, library: Library) {
+    self.client = client
+    self.library = library
+    observation = output.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+      Task { @MainActor in self?.updatePlayback() }
+    }
+    clock = output.addPeriodicTimeObserver(
+      forInterval: CMTime(value: 1, timescale: 2), queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, self.output.currentItem != nil else { return }
+        let seconds = self.output.currentTime().seconds
+        if seconds.isFinite { self.timeline.elapsed = max(seconds, 0) }
+      }
+    }
+  }
+
+  public func play(_ tracks: [Track], at offset: Int = 0) {
+    guard tracks.indices.contains(offset) else { return }
+    queue = tracks
+    index = offset
+    resetShuffle()
+    load()
+  }
+
+  public func select(_ offset: Int) {
+    guard queue.indices.contains(offset) else { return }
+    if shuffle, offset != index {
+      previousIndices.append(index)
+      remaining.removeAll { $0 == offset }
+    }
+    index = offset
+    load()
+  }
+
+  public func enqueue(_ track: Track, next: Bool = false) {
+    if queue.isEmpty {
+      play([track])
+      return
+    }
+    let offset = next ? index + 1 : queue.count
+    queue.insert(track, at: offset)
+    if shuffle {
+      previousIndices = previousIndices.map { $0 >= offset ? $0 + 1 : $0 }
+      remaining = remaining.map { $0 >= offset ? $0 + 1 : $0 }
+      if next { remaining.append(offset) } else { remaining.insert(offset, at: 0) }
+    }
+    updateNowPlaying()
+  }
+
+  public func remove(_ offset: Int) {
+    guard queue.indices.contains(offset), offset != index else { return }
+    queue.remove(at: offset)
+    if offset < index { index -= 1 }
+    func reindex(_ i: Int) -> Int? { i == offset ? nil : (i > offset ? i - 1 : i) }
+    remaining = remaining.compactMap(reindex)
+    previousIndices = previousIndices.compactMap(reindex)
+    updateNowPlaying()
+  }
+
+  public func next() {
+    if shuffle {
+      if remaining.isEmpty && loop == .queue { resetShuffle() }
+      if let offset = remaining.last { select(offset) } else if loop == .queue { select(index) }
+    } else if index < queue.count - 1 {
+      select(index + 1)
+    } else if loop == .queue {
+      select(0)
+    }
+  }
+
+  public func previous() {
+    if timeline.elapsed > 3 {
+      seek(to: 0)
+    } else if shuffle, let last = previousIndices.popLast() {
+      remaining.append(index)
+      index = last
+      load()
+    } else if !shuffle && index > 0 {
+      select(index - 1)
+    } else {
+      seek(to: 0)
+    }
+  }
+
+  public func toggle() {
+    guard current != nil else { return }
+    switch phase {
+    case .playing, .loading:
+      requested = false
+      output.pause()
+      phase = .paused
+    case .paused:
+      requested = true
+      phase = .loading
+      output.play()
+    case .ended, .failed, .idle:
+      load()
+    }
+    updateNowPlaying()
+  }
+
+  public func seek(to target: Double) {
+    guard target.isFinite, timeline.duration > 0, output.currentItem?.status == .readyToPlay else {
+      return
+    }
+    let seconds = min(max(target, 0), timeline.duration)
+    if phase == .ended { phase = .paused }
+    timeline.elapsed = seconds
+    output.seek(
+      to: CMTime(seconds: seconds, preferredTimescale: 600),
+      toleranceBefore: .zero, toleranceAfter: .zero)
+    updateNowPlaying()
+  }
+
+  private func resetShuffle() {
+    previousIndices = []
+    remaining = shuffle ? queue.indices.filter { $0 != index }.shuffled() : []
+  }
+
+  private func detachItem() {
+    lookup?.cancel()
+    generation = UUID()
+    status = nil
+    for token in notifications { NotificationCenter.default.removeObserver(token) }
+    notifications.removeAll()
+    output.pause()
+    output.replaceCurrentItem(with: nil)
+  }
+
+  private func load() {
+    guard let current else { return }
+    detachItem()
+    timeline.elapsed = 0
+    timeline.duration = Double(current.duration ?? 0)
+    phase = .loading
+    requested = true
+    updateNowPlaying()
+    let revision = generation
+    lookup = Task { [weak self, client] in
+      do {
+        let stream = try await client.stream(for: current)
+        guard let self, self.generation == revision else { return }
+        if let seconds = stream.duration, seconds > 0 { self.timeline.duration = Double(seconds) }
+        let asset = AVURLAsset(
+          url: stream.url, options: [AVURLAssetHTTPUserAgentKey: stream.userAgent])
+        let item = AVPlayerItem(asset: asset)
+        self.observe(item, revision: revision)
+        self.output.replaceCurrentItem(with: item)
+        if self.requested { self.output.play() }
+      } catch {
+        guard let self, self.generation == revision else { return }
+        self.fail(error)
+      }
+    }
+  }
+
+  private func observe(_ item: AVPlayerItem, revision: UUID) {
+    status = item.observe(\.status, options: [.new]) { [weak self] _, _ in
+      Task { @MainActor in
+        guard let self, self.generation == revision else { return }
+        self.updatePlayback()
+      }
+    }
+    for name in [
+      AVPlayerItem.didPlayToEndTimeNotification, AVPlayerItem.failedToPlayToEndTimeNotification,
+    ] {
+      let token = NotificationCenter.default.addObserver(forName: name, object: item, queue: .main)
+      {
+        [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self, self.generation == revision else { return }
+          if name == AVPlayerItem.didPlayToEndTimeNotification {
+            self.finish()
+          } else {
+            self.fail(self.output.currentItem?.error)
+          }
+        }
+      }
+      notifications.append(token)
+    }
+  }
+
+  private func updatePlayback() {
+    guard let item = output.currentItem, let current else { return }
+    if item.status == .failed {
+      fail(item.error)
+      return
+    }
+    if item.duration.seconds.isFinite, item.duration.seconds > 0 {
+      timeline.duration = item.duration.seconds
+    }
+    guard requested else { return }
+    if output.timeControlStatus == .playing {
+      phase = .playing
+      library.heard(current)
+    } else {
+      phase = .loading
+    }
+    updateNowPlaying()
+  }
+
+  private func finish() {
+    if loop == .track {
+      seek(to: 0)
+      output.play()
+    } else if canAdvance {
+      next()
+    } else {
+      requested = false
+      phase = .ended
+      updateNowPlaying()
+    }
+  }
+
+  private func fail(_ error: Error?) {
+    requested = false
+    detachItem()
+    phase = .failed(error?.localizedDescription ?? MusicError.noStream.localizedDescription)
+    updateNowPlaying()
+  }
+
+  public func enableMediaKeys() {
+    guard commands.isEmpty else { return }
+    let remote = MPRemoteCommandCenter.shared()
+    func bind(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (Player) -> Void)
+    {
+      command.isEnabled = true
+      let token = command.addTarget { [weak self] _ in
+        Task { @MainActor in if let self { action(self) } }
+        return .success
+      }
+      commands.append((command, token))
+    }
+    bind(remote.playCommand) { if !$0.active { $0.toggle() } }
+    bind(remote.pauseCommand) { if $0.active { $0.toggle() } }
+    bind(remote.togglePlayPauseCommand) { $0.toggle() }
+    bind(remote.previousTrackCommand) { $0.previous() }
+    bind(remote.nextTrackCommand) { $0.next() }
+    let seek = remote.changePlaybackPositionCommand
+    seek.isEnabled = true
+    let token = seek.addTarget { [weak self] event in
+      guard let position = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else {
+        return .commandFailed
+      }
+      Task { @MainActor in self?.seek(to: position) }
+      return .success
+    }
+    commands.append((seek, token))
+  }
+
+  private func updateNowPlaying() {
+    guard !commands.isEmpty, let current else { return }
+    let center = MPNowPlayingInfoCenter.default()
+    center.nowPlayingInfo = [
+      MPMediaItemPropertyTitle: current.title,
+      MPMediaItemPropertyArtist: current.artist,
+      MPMediaItemPropertyPlaybackDuration: timeline.duration,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: timeline.elapsed,
+      MPNowPlayingInfoPropertyPlaybackRate: phase == .playing ? 1.0 : 0.0,
+    ]
+    center.playbackState = phase == .playing ? .playing : .paused
+    MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled = canAdvance
+  }
+
+  public func shutdown() {
+    detachItem()
+    if let clock { output.removeTimeObserver(clock) }
+    clock = nil
+    observation = nil
+    if !commands.isEmpty { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
+    for (command, target) in commands { command.removeTarget(target) }
+    commands.removeAll()
+  }
+}

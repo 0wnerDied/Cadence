@@ -6,6 +6,7 @@ let package = Package(
   platforms: [.macOS(.v14)],
   targets: [
     .target(name: "Music"),
+    .target(name: "Playback", dependencies: ["Music"]),
     .testTarget(name: "MusicTests", dependencies: ["Music"]),
   ]
 )
