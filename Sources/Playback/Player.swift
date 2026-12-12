@@ -61,6 +61,10 @@ public enum Phase: Equatable, Sendable {
   public var canAdvance: Bool {
     current != nil && (loop == .queue || (shuffle ? !remaining.isEmpty : index < queue.count - 1))
   }
+  public var playOrder: [Int] {
+    guard shuffle, current != nil else { return Array(queue.indices) }
+    return previousIndices + [index] + remaining.reversed()
+  }
 
   private let output = AVPlayer()
   private let upcoming = UpcomingTrack()
@@ -109,6 +113,7 @@ public enum Phase: Equatable, Sendable {
   public func select(_ offset: Int) {
     guard queue.indices.contains(offset) else { return }
     if shuffle, offset != index {
+      previousIndices.removeAll { $0 == offset }
       previousIndices.append(index)
       remaining.removeAll { $0 == offset }
     }
@@ -149,6 +154,48 @@ public enum Phase: Equatable, Sendable {
     remaining = remaining.compactMap(reindex)
     previousIndices = previousIndices.compactMap(reindex)
     refreshPreparation()
+    updateNowPlaying()
+  }
+
+  public enum Direction { case up, down }
+
+  private func adjacent(to offset: Int, _ direction: Direction) -> (Int, Int)? {
+    guard queue.indices.contains(offset) else { return nil }
+    let step = direction == .up ? -1 : 1
+    if shuffle {
+      guard let source = remaining.firstIndex(of: offset),
+        remaining.indices.contains(source - step)
+      else { return nil }
+      return (source, source - step)
+    }
+    guard queue.indices.contains(offset + step) else { return nil }
+    return (offset, offset + step)
+  }
+
+  public func canMove(_ offset: Int, _ direction: Direction) -> Bool {
+    adjacent(to: offset, direction) != nil
+  }
+
+  public func move(_ offset: Int, _ direction: Direction) {
+    guard let (from, to) = adjacent(to: offset, direction) else { return }
+    if shuffle {
+      remaining.swapAt(from, to)
+    } else {
+      queue.swapAt(from, to)
+      if index == from { index = to } else if index == to { index = from }
+    }
+    refreshPreparation()
+    updateNowPlaying()
+  }
+
+  public func clearQueue() {
+    requested = false
+    detachItem()
+    queue = []
+    index = 0
+    resetShuffle()
+    timeline.elapsed = 0
+    timeline.duration = 0
     updateNowPlaying()
   }
 
@@ -398,8 +445,16 @@ public enum Phase: Equatable, Sendable {
   }
 
   private func updateNowPlaying() {
-    guard !commands.isEmpty, let current else { return }
+    guard !commands.isEmpty else { return }
+    let remote = MPRemoteCommandCenter.shared()
+    remote.nextTrackCommand.isEnabled = canAdvance
+    remote.changePlaybackPositionCommand.isEnabled = canSeek
     let center = MPNowPlayingInfoCenter.default()
+    guard let current else {
+      center.nowPlayingInfo = nil
+      center.playbackState = .stopped
+      return
+    }
     center.nowPlayingInfo = [
       MPMediaItemPropertyTitle: current.title,
       MPMediaItemPropertyArtist: current.artist,
@@ -408,7 +463,6 @@ public enum Phase: Equatable, Sendable {
       MPNowPlayingInfoPropertyPlaybackRate: phase == .playing ? 1.0 : 0.0,
     ]
     center.playbackState = phase == .playing ? .playing : .paused
-    MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled = canAdvance
   }
 
   public func shutdown() {

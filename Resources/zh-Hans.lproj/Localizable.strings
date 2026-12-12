@@ -36,6 +36,10 @@
 "Audio buffering timed out. Retry or choose another track." = "音频缓冲超时，请重试或换一首歌。";
 "Previous" = "上一首";
 "Queue" = "播放队列";
+"Move Up" = "上移";
+"Move Down" = "下移";
+"Clear Queue" = "清空队列";
+"Stop playback and clear the queue?" = "停止播放并清空队列？";
 "Recently Played" = "最近播放";
 "Refresh" = "刷新";
 "Remove from Queue" = "从队列移除";

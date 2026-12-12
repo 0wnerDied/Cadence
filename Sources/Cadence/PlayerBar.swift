@@ -159,12 +159,22 @@ struct Inspector: View {
   @State private var lyrics: String?
   @State private var failed: String?
   @State private var loading = false
+  @State private var clearing = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         Text(workspace.panel == .lyrics ? "Lyrics" : "Queue").font(.title2.bold())
         Spacer()
+        if workspace.panel == .queue, player.current != nil {
+          Text(verbatim: String(player.queue.count))
+            .monospacedDigit().foregroundStyle(.secondary)
+          Button("Clear Queue", systemImage: "trash") { clearing = true }
+            .buttonStyle(.plain).labelStyle(.iconOnly).help("Clear Queue")
+            .confirmationDialog("Stop playback and clear the queue?", isPresented: $clearing) {
+              Button("Clear Queue", role: .destructive) { player.clearQueue() }
+            }
+        }
         Button("Close", systemImage: "xmark.circle.fill") { workspace.panel = nil }
           .buttonStyle(.plain).labelStyle(.iconOnly).foregroundStyle(.secondary)
       }.padding()
@@ -203,15 +213,18 @@ struct Inspector: View {
           ScrollViewReader { reader in
             ScrollView {
               LazyVStack(spacing: 1) {
-                ForEach(player.queue.indices, id: \.self) { offset in
-                  TrackRow(track: player.queue[offset], compact: true, queueIndex: offset) {
-                    if player.index == offset { player.toggle() } else { player.select(offset) }
-                  }.id(offset)
+                ForEach(player.playOrder, id: \.self) { offset in
+                  if player.queue.indices.contains(offset) {
+                    TrackRow(track: player.queue[offset], compact: true, queueIndex: offset) {
+                      if player.index == offset { player.toggle() } else { player.select(offset) }
+                    }.id(offset)
+                  }
                 }
               }.padding(8)
             }.onChange(of: player.index, initial: true) { _, index in
               reader.scrollTo(index, anchor: .center)
             }
+            .onChange(of: player.shuffle) { reader.scrollTo(player.index, anchor: .center) }
           }
         }
       } else {

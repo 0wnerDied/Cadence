@@ -77,6 +77,20 @@ struct TrackRow: View {
   let action: () -> Void
   @State private var hovered = false
 
+  @ViewBuilder private var menu: some View {
+    if let queueIndex {
+      Button("Move Up", systemImage: "arrow.up") { player.move(queueIndex, .up) }
+        .disabled(!player.canMove(queueIndex, .up))
+      Button("Move Down", systemImage: "arrow.down") { player.move(queueIndex, .down) }
+        .disabled(!player.canMove(queueIndex, .down))
+      if player.index != queueIndex {
+        Button("Remove from Queue", systemImage: "minus.circle") { player.remove(queueIndex) }
+      }
+      Divider()
+    }
+    TrackMenu(track: track)
+  }
+
   var body: some View {
     let current = queueIndex.map { $0 == player.index } ?? (player.current?.id == track.id)
     let size: CGFloat = compact ? 48 : 46
@@ -119,11 +133,7 @@ struct TrackRow: View {
       .help(current && player.active ? "Pause" : "Play")
       if !compact { Heart(track: track) }
       Menu {
-        TrackMenu(track: track)
-        if let queueIndex, !current {
-          Divider()
-          Button("Remove from Queue", systemImage: "minus.circle") { player.remove(queueIndex) }
-        }
+        menu
       } label: {
         Image(systemName: "ellipsis").frame(width: 20, height: 28).contentShape(Rectangle())
       }
@@ -143,7 +153,7 @@ struct TrackRow: View {
         : (hovered ? Color.primary.opacity(0.055) : .clear), in: RoundedRectangle(cornerRadius: 10)
     )
     .onHover { hovered = $0 }
-    .contextMenu { TrackMenu(track: track) }
+    .contextMenu { menu }
   }
 }
 
