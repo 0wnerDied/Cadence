@@ -80,6 +80,8 @@ struct TrackMenu: View {
 }
 
 struct TrackRow: View {
+  @Environment(Workspace.self) private var workspace
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.palette) private var palette
   @Environment(Player.self) private var player
   let track: Track
@@ -88,6 +90,7 @@ struct TrackRow: View {
   var showDuration = false
   let action: () -> Void
   @State private var hovered = false
+  @State private var menuCreated = false
 
   @ViewBuilder private var menu: some View {
     if let queueIndex {
@@ -144,18 +147,21 @@ struct TrackRow: View {
       .buttonStyle(.plain)
       .help(current && player.active ? "Pause" : "Play")
       if !compact { Heart(track: track) }
-      Menu {
-        menu
-      } label: {
-        Image(systemName: "ellipsis").frame(width: 20, height: 28).contentShape(Rectangle())
+      Group {
+        if menuCreated || workspace.keyboardNavigation || voiceOver {
+          Menu {
+            menu
+          } label: {
+            icon
+          }
+          .menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
+          .tint(.secondary).accessibilityLabel("More")
+        } else {
+          icon.accessibilityHidden(true)
+        }
       }
-      .menuIndicator(.hidden)
-      .tint(.secondary)
-      .menuStyle(.borderlessButton)
-      .fixedSize()
-      .foregroundStyle(.secondary)
+      .frame(width: 24, height: 28)
       .opacity(hovered || !compact ? 1 : 0.45)
-      .accessibilityLabel("More")
     }
     .padding(.horizontal, 7)
     .frame(height: size + 12)
@@ -164,8 +170,17 @@ struct TrackRow: View {
         ? palette.accent.opacity(hovered ? 0.12 : 0.07)
         : (hovered ? Color.primary.opacity(0.055) : .clear), in: RoundedRectangle(cornerRadius: 10)
     )
-    .onHover { hovered = $0 }
+    .onHover { inside in
+      hovered = inside
+      // Keep the native menu alive when the pointer moves into its pop-up.
+      if inside { menuCreated = true }
+    }
     .contextMenu { menu }
+  }
+
+  private var icon: some View {
+    Image(systemName: "ellipsis").frame(width: 20, height: 28)
+      .contentShape(Rectangle()).foregroundStyle(.secondary)
   }
 }
 

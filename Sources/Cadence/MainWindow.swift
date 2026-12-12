@@ -8,7 +8,6 @@ struct MainWindow: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var mode
   @AppStorage("theme") private var theme = Theme.apple
-  @State private var keyboardNavigation = false
 
   var body: some View {
     @Bindable var workspace = workspace
@@ -87,9 +86,9 @@ struct MainWindow: View {
     )
     .environment(\.palette, palette)
     .modifier(AccountEditPresentation())
-    .focusEffectDisabled(!keyboardNavigation)
+    .focusEffectDisabled(!workspace.keyboardNavigation)
     .onKeyPress(.tab) {
-      keyboardNavigation = true
+      workspace.keyboardNavigation = true
       return .ignored
     }
     .onAppear { workspace.account.restore() }

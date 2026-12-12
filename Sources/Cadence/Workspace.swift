@@ -93,6 +93,7 @@ enum TrackSource {
   var ahead: [Route] = []
   var search = ""
   var focusSearch = false
+  var keyboardNavigation = false
   var panel: Panel?
   var nowPlaying: Panel?
   var musicPage: MusicPage?
