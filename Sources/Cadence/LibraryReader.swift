@@ -49,56 +49,36 @@ enum LibraryFeed: Hashable {
       close()
       let page = MusicPage(url: url, store: store)
       self.page = page
-      await page.view.setAllMediaPlaybackSuspended(true)
-      try Task.checkCancellation()
-      await page.open()
+      page.openSuspended(readWhenCommitted: true)
     }
     guard let page else { throw CancellationError() }
-    for _ in 0..<100 {
-      try Task.checkCancellation()
-      switch page.state {
-      case .signIn: throw LoginFailure.signedOut
-      case .failed: throw LoginFailure.unavailable
-      case .loading: break
-      case .ready:
-        let response = try await page.view.callAsyncJavaScript(
-          Self.readRows,
-          arguments: [
-            "source": url.absoluteString, "start": offset, "limit": batchSize,
-          ],
-          in: nil, contentWorld: .defaultClient)
-        try Task.checkCancellation()
-        if let data = response as? [String: Any] {
-          if data["signedOut"] as? Bool == true { throw LoginFailure.signedOut }
-          guard let rows = data["rows"] as? [[String: String]], rows.count <= batchSize,
-            let end = data["end"] as? Int, end >= offset, end - offset <= batchSize,
-            let more = data["more"] as? Bool, !more || end > offset
-          else { throw MusicError.invalidResponse }
-          if !more { close() }
-          let next = more ? end : nil
-          if source == .albums || source == .artists {
-            let links = rows.compactMap { row -> CollectionLink? in
-              guard let id = row["id"], let title = row["title"] else { return nil }
-              return CollectionLink.libraryItem(
-                id: id, title: title, subtitle: row["subtitle"] ?? "", image: row["image"])
-            }
-            if end > offset && links.isEmpty && !more { throw MusicError.invalidResponse }
-            return Batch(items: .collections(links), next: next, editable: false)
-          }
-          let tracks = rows.compactMap { row -> Track? in
-            guard let id = row["id"], let title = row["title"] else { return nil }
-            return Track.fromMusicPage(
-              id: id, title: title, artist: row["artist"] ?? "", image: row["image"],
-              album: row["album"], time: row["time"])
-          }
-          if end > offset && tracks.isEmpty && !more { throw MusicError.invalidResponse }
-          return Batch(
-            items: .tracks(tracks), next: next, editable: data["editable"] as? Bool == true)
-        }
+    let data = try await page.read(
+      Self.readRows,
+      arguments: ["source": url.absoluteString, "start": offset, "limit": batchSize])
+    guard let rows = data["rows"] as? [[String: String]], rows.count <= batchSize,
+      let end = data["end"] as? Int, end >= offset, end - offset <= batchSize,
+      let more = data["more"] as? Bool, !more || end > offset
+    else { throw MusicError.invalidResponse }
+    if !more { close() }
+    let next = more ? end : nil
+    if source == .albums || source == .artists {
+      let links = rows.compactMap { row -> CollectionLink? in
+        guard let id = row["id"], let title = row["title"] else { return nil }
+        return CollectionLink.libraryItem(
+          id: id, title: title, subtitle: row["subtitle"] ?? "", image: row["image"])
       }
-      try await Task.sleep(for: .milliseconds(250))
+      if end > offset && links.isEmpty && !more { throw MusicError.invalidResponse }
+      return Batch(items: .collections(links), next: next, editable: false)
     }
-    throw URLError(.timedOut)
+    let tracks = rows.compactMap { row -> Track? in
+      guard let id = row["id"], let title = row["title"] else { return nil }
+      return Track.fromMusicPage(
+        id: id, title: title, artist: row["artist"] ?? "", image: row["image"],
+        album: row["album"], time: row["time"])
+    }
+    if end > offset && tracks.isEmpty && !more { throw MusicError.invalidResponse }
+    return Batch(
+      items: .tracks(tracks), next: next, editable: data["editable"] as? Bool == true)
   }
 
   // Advance by rendered row, including unavailable songs and repeated entries.
@@ -110,6 +90,7 @@ enum LibraryFeed: Hashable {
     const nav = document.querySelector('ytmusic-nav-bar');
     if (visible(nav?.querySelector('a[href*="/ServiceLogin"], a[href*="/signin"]')))
       return {signedOut: true};
+    if (!visible(nav?.querySelector('ytmusic-settings-button img, #avatar-btn img, #avatar img'))) return null;
     const playlist = target.pathname === '/playlist';
     const header = document.querySelector('ytmusic-responsive-header-renderer, ytmusic-detail-header-renderer');
     const editable = playlist && [...(header?.querySelectorAll('button') || [])].some(button =>

@@ -130,6 +130,9 @@ enum LoginFailure: LocalizedError {
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
     host = webView.url?.host() ?? ""
+    if host == Self.musicHost && phase != .google {
+      work = Task { [weak self] in await self?.readLibrary() }
+    }
   }
 
   func webView(
@@ -159,16 +162,15 @@ enum LoginFailure: LocalizedError {
     if phase == .google {
       phase = .confirming
       loadLibrary()
-      return
     }
-    work = Task { [weak self] in await self?.readLibrary() }
   }
 
   private func readLibrary() async {
     var verified: LibrarySnapshot?
     var guest = false
     do {
-      for _ in 0..<30 {
+      let deadline = ContinuousClock.now.advanced(by: .seconds(35))
+      while ContinuousClock.now < deadline {
         try Task.checkCancellation()
         guard view.url?.host() == Self.musicHost else { return }
         let result = try await view.callAsyncJavaScript(
@@ -176,20 +178,20 @@ enum LoginFailure: LocalizedError {
         try Task.checkCancellation()
         if let page = result as? [String: Any] {
           let signedOut = page["signedOut"] as? Bool == true
-          if signedOut && guest {
+          if signedOut && guest && !loading {
             self.signedOut()
             return
           }
           guest = signedOut
           if let snapshot = LibrarySnapshot(page) {
-            if !snapshot.playlists.isEmpty || page["empty"] as? Bool == true {
+            if !snapshot.playlists.isEmpty || (verified != nil && page["empty"] as? Bool == true) {
               finish(.success(snapshot))
               return
             }
             verified = snapshot
           }
         }
-        try await Task.sleep(for: .milliseconds(350))
+        try await Task.sleep(for: .milliseconds(200))
       }
       if let verified { finish(.success(verified)) } else { finish(.failure(.unconfirmed)) }
     } catch {

@@ -28,37 +28,20 @@ import WebKit
       page.openSuspended(readWhenCommitted: true)
     }
     guard let page else { throw CancellationError() }
-    let deadline = ContinuousClock.now.advanced(by: .seconds(35))
-    while ContinuousClock.now < deadline {
-      try Task.checkCancellation()
-      switch page.state {
-      case .failed: throw LoginFailure.unavailable
-      case .signIn: throw LoginFailure.signedOut
-      case .loading: break
-      case .ready:
-        let response = try await page.view.callAsyncJavaScript(
-          Self.readSections, arguments: ["start": offset, "limit": batchSize],
-          in: nil, contentWorld: .defaultClient)
-        try Task.checkCancellation()
-        if let data = response as? [String: Any] {
-          if data["signedOut"] as? Bool == true { throw LoginFailure.signedOut }
-          guard let blocks = data["blocks"] as? [[String: Any]], blocks.count <= batchSize,
-            let end = data["end"] as? Int, end >= offset, end - offset == blocks.count,
-            let more = data["more"] as? Bool, !more || end > offset
-          else { throw MusicError.invalidResponse }
-          let shelves = blocks.flatMap { block -> [Shelf] in
-            guard let title = block["title"] as? String,
-              let items = block["items"] as? [[String: String]]
-            else { return [] }
-            return Shelf.recommendations(title: title, rows: items)
-          }
-          if !more { close() }
-          return Batch(shelves: shelves, next: more ? end : nil)
-        }
-      }
-      try await Task.sleep(for: .milliseconds(250))
+    let data = try await page.read(
+      Self.readSections, arguments: ["start": offset, "limit": batchSize])
+    guard let blocks = data["blocks"] as? [[String: Any]], blocks.count <= batchSize,
+      let end = data["end"] as? Int, end >= offset, end - offset == blocks.count,
+      let more = data["more"] as? Bool, !more || end > offset
+    else { throw MusicError.invalidResponse }
+    let shelves = blocks.flatMap { block -> [Shelf] in
+      guard let title = block["title"] as? String,
+        let items = block["items"] as? [[String: String]]
+      else { return [] }
+      return Shelf.recommendations(title: title, rows: items)
     }
-    throw URLError(.timedOut)
+    if !more { close() }
+    return Batch(shelves: shelves, next: more ? end : nil)
   }
 
   private static let readSections = """

@@ -22,7 +22,7 @@ struct LibrarySnapshot {
 
   // Inspect only the rendered music page in an isolated JavaScript world.
   static let read = """
-    if (location.origin !== 'https://music.youtube.com') return null;
+    if (location.origin !== 'https://music.youtube.com' || location.pathname !== '/library/playlists') return null;
     const visible = element => element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden';
     const nav = document.querySelector('ytmusic-nav-bar');
     if (!nav) return null;
@@ -44,7 +44,11 @@ struct LibrarySnapshot {
       const img = row?.querySelector('img');
       playlists.push({ id, title, image: img?.currentSrc || img?.src || '' });
     }
-    const empty = [...document.querySelectorAll('ytmusic-browse-response ytmusic-message-renderer')].some(visible);
+    const grid = document.querySelector('ytmusic-browse-response ytmusic-grid-renderer');
+    const empty = [...document.querySelectorAll('ytmusic-browse-response ytmusic-message-renderer')].some(visible)
+      || (grid && grid.getAttribute('aria-busy') !== 'true'
+        && grid.querySelectorAll('ytmusic-two-row-item-renderer').length === 1
+        && [...grid.querySelectorAll('.title a[href="#"]')].some(visible));
     return { avatar: avatar.currentSrc || avatar.src, playlists, empty };
     """
 }

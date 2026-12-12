@@ -2,15 +2,20 @@ import SwiftUI
 import WebKit
 
 extension WKWebView {
+  private static var musicAgent: String?
+
   // Read WebKit's own version on the blank document before navigating to Music.
   func musicUserAgent() async -> String? {
+    if let agent = Self.musicAgent { return agent }
     let agent = try? await callAsyncJavaScript(
       "return navigator.userAgent;", arguments: [:], in: nil, contentWorld: .defaultClient)
     guard let native = agent as? String,
       let webKit = native.split(separator: " ").first(where: { $0.hasPrefix("AppleWebKit/") })
     else { return nil }
     let version = webKit.dropFirst("AppleWebKit/".count)
-    return "\(native) Safari/\(version) Cadence"
+    let value = "\(native) Safari/\(version) Cadence"
+    Self.musicAgent = value
+    return value
   }
 }
 
@@ -61,6 +66,32 @@ extension WKWebView {
   func reload() {
     state = .loading
     view.load(URLRequest(url: url, timeoutInterval: 25))
+  }
+
+  func read(_ script: String, arguments: [String: Any]) async throws -> [String: Any] {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(35))
+    var guest = false
+    while ContinuousClock.now < deadline {
+      try Task.checkCancellation()
+      switch state {
+      case .failed: throw LoginFailure.unavailable
+      case .signIn: throw LoginFailure.signedOut
+      case .loading: break
+      case .ready:
+        let response = try await view.callAsyncJavaScript(
+          script, arguments: arguments, in: nil, contentWorld: .defaultClient)
+        try Task.checkCancellation()
+        if let data = response as? [String: Any] {
+          if data["signedOut"] as? Bool != true { return data }
+          if guest { throw LoginFailure.signedOut }
+          guest = true
+        } else {
+          guest = false
+        }
+      }
+      try await Task.sleep(for: .milliseconds(200))
+    }
+    throw URLError(.timedOut)
   }
 
   func close() {
