@@ -36,6 +36,7 @@ struct CatalogView: View {
             }
             ForEach(page.shelves.indices, id: \.self) { index in
               ShelfView(shelf: page.shelves[index], width: width, full: expanded(index))
+                .equatable()
                 .onAppear {
                   if index == page.shelves.count - 1, !expanded(index), error == nil { more() }
                 }

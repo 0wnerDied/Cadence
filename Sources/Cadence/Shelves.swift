@@ -32,7 +32,26 @@ struct CollectionTile: View {
   }
 }
 
-struct ShelfView: View {
+struct ShelfView: View, Equatable {
+  private nonisolated var visibleColumns: Int {
+    switch shelf.content {
+    case .tracks: max(1, Int((width + 14) / 316))
+    case .collections: max(1, Int((width + 16) / 210))
+    }
+  }
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    guard lhs.full == rhs.full, lhs.shelf.title == rhs.shelf.title else { return false }
+    switch (lhs.shelf.content, rhs.shelf.content) {
+    case (.tracks(let a), .tracks(let b)):
+      return (lhs.full || lhs.visibleColumns == rhs.visibleColumns) && a == b
+    case (.collections(let a), .collections(let b)):
+      return (lhs.full ? lhs.width == rhs.width : lhs.visibleColumns == rhs.visibleColumns)
+        && a == b
+    default: return false
+    }
+  }
+
   @Environment(\.palette) private var palette
   @Environment(Player.self) private var player
   let shelf: Shelf
@@ -46,10 +65,10 @@ struct ShelfView: View {
       if full {
         TrackList(tracks: tracks)
       } else {
-        let columns = max(1, Int(width / 253))
-        let rows = min(3, max(1, (tracks.count + columns - 1) / columns))
+        let columns = visibleColumns
+        let rows = max(1, min(3, tracks.count))
         let groups = (tracks.count + rows - 1) / rows
-        let slot = max(1, (width - 14 * CGFloat(columns - 1)) / CGFloat(columns))
+        let slot: CGFloat = 302
         VStack(alignment: .leading, spacing: 10) {
           header(count: groups, visible: columns, tracks: tracks)
           ScrollView(.horizontal) {
@@ -81,9 +100,9 @@ struct ShelfView: View {
       }
     case .collections(let items):
       let gap = palette.theme.spacing
-      let target: CGFloat = palette.theme == .material ? 218 : 194
-      let count = max(2, Int((width + gap) / target))
-      let size = max(1, (width - CGFloat(count - 1) * gap) / CGFloat(count))
+      let target: CGFloat = 210
+      let count = visibleColumns
+      let size = full ? max(1, (width - CGFloat(count - 1) * gap) / CGFloat(count)) : target - gap
       if full {
         LazyVGrid(
           columns: Array(
