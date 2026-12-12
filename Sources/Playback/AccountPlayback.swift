@@ -21,5 +21,6 @@ public enum AccountEvent {
   func pause()
   func seek(to seconds: Double)
   func setVolume(_ volume: Double)
-  func stop()
+  func prepare(_ track: Track?)
+  func stop(keeping track: Track?)
 }

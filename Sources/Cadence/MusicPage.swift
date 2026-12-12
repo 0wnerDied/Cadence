@@ -19,6 +19,8 @@ extension WKWebView {
 
   let view: WKWebView
   private let url: URL
+  private let forPlayback: Bool
+  @ObservationIgnored private var opening: Task<Void, Never>?
   @ObservationIgnored var onState: ((State) -> Void)?
   private(set) var state = State.loading {
     didSet { onState?(state) }
@@ -26,6 +28,7 @@ extension WKWebView {
 
   init(url: URL, store: WKWebsiteDataStore, forPlayback: Bool = false) {
     self.url = url
+    self.forPlayback = forPlayback
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = store
     if forPlayback { configuration.mediaTypesRequiringUserActionForPlayback = [] }
@@ -33,6 +36,14 @@ extension WKWebView {
       frame: NSRect(x: 0, y: 0, width: 960, height: 600), configuration: configuration)
     super.init()
     view.navigationDelegate = self
+  }
+
+  func openSuspended() {
+    opening = Task { [weak self] in
+      guard let self else { return }
+      await view.setAllMediaPlaybackSuspended(true)
+      if !Task.isCancelled { await open() }
+    }
   }
 
   func open() async {
@@ -53,6 +64,8 @@ extension WKWebView {
 
   func close() {
     onState = nil
+    opening?.cancel()
+    opening = nil
     view.navigationDelegate = nil
     view.stopLoading()
     view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
@@ -77,7 +90,14 @@ extension WKWebView {
     decisionHandler(.allow)
   }
 
-  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { state = .ready }
+  // Playback checks the signed-in media element independently of images and other assets.
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    if forPlayback { state = .ready }
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    if state == .loading { state = .ready }
+  }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
     report(error)

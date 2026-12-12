@@ -12,9 +12,33 @@ import WebKit
   @ObservationIgnored private var receive: (@MainActor (AccountEvent) -> Void)?
   @ObservationIgnored private var volume: Double = 1
   @ObservationIgnored private var listening = false
+  @ObservationIgnored private var upcoming: (id: String, page: MusicPage)?
 
   init(account: Account) {
     self.account = account
+  }
+
+  func prepare(_ track: Track?) {
+    guard upcoming?.id != track?.id else { return }
+    upcoming?.page.close()
+    upcoming = nil
+    guard account.connected, let track, let url = track.shareURL else { return }
+    let next = MusicPage(url: url, store: account.store, forPlayback: true)
+    upcoming = (track.id, next)
+    next.openSuspended()
+  }
+
+  private func takePage(for id: String, url: URL) -> MusicPage {
+    defer { upcoming = nil }
+    if let upcoming, upcoming.id == id,
+      upcoming.page.state == .loading || upcoming.page.state == .ready
+    {
+      return upcoming.page
+    }
+    upcoming?.page.close()
+    let page = MusicPage(url: url, store: account.store, forPlayback: true)
+    page.openSuspended()
+    return page
   }
 
   func start(
@@ -31,7 +55,7 @@ import WebKit
       case .success:
         guard let url = track.shareURL else { return notify(.failed(MusicError.invalidResponse)) }
         notify(.connecting)
-        let page = MusicPage(url: url, store: account.store, forPlayback: true)
+        let page = takePage(for: track.id, url: url)
         self.page = page
         page.view.configuration.userContentController.add(
           self, contentWorld: .defaultClient, name: "cadencePlayback")
@@ -48,11 +72,7 @@ import WebKit
           case .signIn: expire()
           }
         }
-        task = Task {
-          await page.view.setAllMediaPlaybackSuspended(true)
-          guard !Task.isCancelled else { return }
-          await page.open()
-        }
+        if page.state == .ready { page.onState?(.ready) }
       }
     }
   }
@@ -66,7 +86,7 @@ import WebKit
     let view = page.view
     do {
       var guest = false
-      for _ in 0..<50 {
+      for _ in 0..<100 {
         try Task.checkCancellation()
         let status = try await view.callAsyncJavaScript(
           MusicControls.readiness, arguments: ["id": id], in: nil, contentWorld: .defaultClient)
@@ -156,7 +176,8 @@ import WebKit
     }
   }
 
-  func stop() {
+  func stop(keeping track: Track?) {
+    if upcoming?.id != track?.id { prepare(nil) }
     account.cancelPendingPlayback()
     task?.cancel()
     task = nil

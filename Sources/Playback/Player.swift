@@ -332,13 +332,22 @@ public enum Phase: Equatable, Sendable {
   }
 
   private func refreshPreparation() {
-    guard account == nil else { return }
+    let offset = shuffle ? remaining.last : (index + 1 < queue.count ? index + 1 : 0)
+    if let account {
+      if phase == .playing || phase == .paused, attached, canAdvance,
+        let offset, queue.indices.contains(offset), offset != index
+      {
+        account.prepare(queue[offset])
+      } else {
+        account.prepare(nil)
+      }
+      return
+    }
     let left = timeline.duration - timeline.elapsed
     guard phase == .playing, timeline.duration > 0, left <= 16, loop != .track, canAdvance else {
       upcoming.cancel()
       return
     }
-    let offset = shuffle ? remaining.last : (index + 1 < queue.count ? index + 1 : 0)
     guard let offset, queue.indices.contains(offset), offset != index else {
       upcoming.cancel()
       return
@@ -346,7 +355,7 @@ public enum Phase: Equatable, Sendable {
     upcoming.prepare(queue[offset], using: client)
   }
 
-  private func detachItem() {
+  private func detachItem(keeping track: Track? = nil) {
     lookup?.cancel()
     lookup = nil
     phase = .idle
@@ -356,7 +365,7 @@ public enum Phase: Equatable, Sendable {
     generation = UUID()
     if let account {
       attached = false
-      account.stop()
+      account.stop(keeping: track)
       return
     }
     status = nil
@@ -372,7 +381,7 @@ public enum Phase: Equatable, Sendable {
   private func load(resuming position: Double = 0) {
     guard let current else { return }
     let prepared = upcoming.take(for: current)
-    detachItem()
+    detachItem(keeping: current)
     resumePosition = position > 0 ? position : nil
     timeline.elapsed = position
     if position == 0 { timeline.duration = Double(current.duration ?? 0) }
@@ -430,11 +439,13 @@ public enum Phase: Equatable, Sendable {
       timeline.duration = 0
       canSeek = false
       if phase == .playing { library.heard(track) }
+      refreshPreparation()
     case .playing:
       attached = true
       requested = true
       phase = .playing
       if let current { library.heard(current) }
+      refreshPreparation()
     case .paused:
       attached = true
       requested = false
