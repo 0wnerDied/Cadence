@@ -8,11 +8,9 @@ struct HomeView: View {
     let signedIn = workspace.account.connected
     VStack(alignment: .leading, spacing: 0) {
       if signedIn {
-        Picker("Home", selection: $workspace.forYou) {
-          Text("Home").tag(false)
-          Text("For You").tag(true)
+        NavigationTabs(title: "Home", selection: $workspace.forYou, options: [false, true]) {
+          Text($0 ? "For You" : "Home")
         }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
         .padding(.horizontal, 28).padding(.top, 22)
       }
       if signedIn && workspace.forYou {

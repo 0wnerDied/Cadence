@@ -22,14 +22,8 @@ struct ArtistActions: View {
             }
             Text(limit.title)
           }
-          .font(.system(size: 13, weight: .semibold))
-          .padding(.horizontal, 13).frame(height: 32)
-          .foregroundStyle(limit == .fifty ? palette.onAccent : .primary)
-          .background(
-            limit == .fifty ? palette.accent : Color.primary.opacity(0.075), in: Capsule()
-          )
-          .contentShape(Capsule())
         }
+        .actionButton(prominent: limit == .fifty)
         .disabled(busy)
       }
       Button {

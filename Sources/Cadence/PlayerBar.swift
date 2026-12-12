@@ -14,10 +14,10 @@ struct PlayerBar: View {
           Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
           Text(verbatim: message).lineLimit(2).textSelection(.enabled)
           Spacer()
-          Button("Retry") { player.toggle() }
+          Button("Retry") { player.toggle() }.actionButton()
           if let url = player.current?.shareURL {
             Button("Open in YouTube Music") { workspace.openMusic(url) }
-              .buttonStyle(.borderedProminent)
+              .actionButton(prominent: true)
           }
         }.padding(.horizontal, 24).padding(.top, 10)
       }

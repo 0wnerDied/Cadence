@@ -220,7 +220,7 @@ struct PlayActions: View {
       } label: {
         Label("Play", systemImage: "play.fill")
       }
-      .buttonStyle(.borderedProminent)
+      .actionButton(prominent: true)
       Button {
         if let start = tracks.indices.randomElement() {
           player.shuffle = true
@@ -229,9 +229,8 @@ struct PlayActions: View {
       } label: {
         Label("Shuffle", systemImage: "shuffle")
       }
-      .buttonStyle(.bordered)
+      .actionButton()
     }
-    .buttonBorderShape(.capsule)
     .disabled(tracks.isEmpty)
   }
 }
@@ -246,13 +245,12 @@ struct PersonalTracks: View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
         Text(favorites ? "Liked Songs" : "Recently Played").font(.largeTitle.bold())
+          .layoutPriority(1)
         Spacer()
         if connected {
-          Picker("Library", selection: $source) {
-            Text(verbatim: "YouTube Music").tag(TrackSource.youtubeMusic)
-            Text("On This Mac").tag(TrackSource.mac)
+          NavigationTabs(title: "Library", selection: $source, options: [.youtubeMusic, .mac]) {
+            $0 == .youtubeMusic ? Text(verbatim: "YouTube Music") : Text("On This Mac")
           }
-          .pickerStyle(.segmented).labelsHidden().fixedSize()
         }
       }
       if connected && source == .youtubeMusic {

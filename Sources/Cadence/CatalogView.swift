@@ -165,18 +165,13 @@ struct CatalogView: View {
     case .search(let query, let filter):
       VStack(alignment: .leading, spacing: 15) {
         Text(verbatim: query).lineLimit(1).font(.largeTitle.bold())
-        ScrollView(.horizontal) {
-          Picker(
-            "Search",
-            selection: Binding(
-              get: { filter },
-              set: {
-                workspace.route = .music(.search(query, $0))
-              })
-          ) {
-            ForEach(Filter.allCases, id: \.self) { f in Text(f.title).tag(f) }
-          }.pickerStyle(.segmented).labelsHidden().fixedSize()
-        }.scrollIndicators(.never)
+        NavigationTabs(
+          title: "Search",
+          selection: Binding(
+            get: { filter },
+            set: { workspace.route = .music(.search(query, $0)) }),
+          options: Filter.allCases
+        ) { Text($0.title) }
       }
     case .collection(let link):
       CollectionHeader(link: link, artwork: page?.artwork, subtitle: page?.subtitle) {

@@ -156,22 +156,15 @@ struct AccountView: View {
                 .foregroundStyle(.secondary).font(.callout)
             }
           }
-          Spacer()
-          if account.connected {
-            NewPlaylistButton()
-            Button("Refresh", systemImage: "arrow.clockwise") {
-              if workspace.librarySection == .playlists {
-                account.refresh()
-              } else {
-                workspace.refresh()
-              }
-            }
-            .disabled(account.refreshing || workspace.editor.busy)
+          .fixedSize()
+          Spacer(minLength: 0)
+          ViewThatFits(in: .horizontal) {
+            accountActions
+            accountActions.labelStyle(.iconOnly)
           }
-          Button("Sign Out") { confirm = true }
-            .confirmationDialog("Remove this Mac’s Cadence web sign-in?", isPresented: $confirm) {
-              Button("Sign Out", role: .destructive) { account.signOut() }
-            }
+          .confirmationDialog("Remove this Mac’s Cadence web sign-in?", isPresented: $confirm) {
+            Button("Sign Out", role: .destructive) { account.signOut() }
+          }
         }
       }
       if account.refreshing || account.signingOut {
@@ -180,11 +173,10 @@ struct AccountView: View {
         if let error = account.error {
           Text(verbatim: error.localizedDescription).foregroundStyle(.secondary)
         }
-        Picker("Library", selection: $workspace.librarySection) {
-          ForEach(LibrarySection.allCases, id: \.self) { section in Text(section.title).tag(section)
-          }
-        }.pickerStyle(.segmented).labelsHidden().fixedSize()
-          .frame(maxWidth: .infinity, alignment: .leading)
+        NavigationTabs(
+          title: "Library", selection: $workspace.librarySection, options: LibrarySection.allCases
+        ) { Text($0.title) }
+        .frame(maxWidth: .infinity, alignment: .leading)
         if let feed = workspace.librarySection.feed {
           LibraryFeedView(source: feed).id(feed).id(workspace.reload)
         } else if profile.playlists.isEmpty {
@@ -206,14 +198,35 @@ struct AccountView: View {
           }
         } actions: {
           Button("Sign In") { account.signIn() }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .actionButton(prominent: true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
     .padding(28)
     .disabled(account.signingOut)
+  }
+
+  private var accountActions: some View {
+    let account = workspace.account
+    return HStack(spacing: 10) {
+      if account.connected {
+        NewPlaylistButton().help("New Private Playlist")
+        Button("Refresh", systemImage: "arrow.clockwise") {
+          if workspace.librarySection == .playlists {
+            account.refresh()
+          } else {
+            workspace.refresh()
+          }
+        }
+        .help("Refresh")
+        .disabled(account.refreshing || workspace.editor.busy)
+      }
+      Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right") { confirm = true }
+        .help("Sign Out")
+    }
+    .actionButton()
+    .fixedSize()
   }
 }
 
