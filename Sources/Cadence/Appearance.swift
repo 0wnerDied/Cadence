@@ -72,7 +72,7 @@ enum Theme: String, CaseIterable {
   }
 }
 
-struct Palette {
+struct Palette: Equatable {
   let theme: Theme
   let mode: ColorScheme
 

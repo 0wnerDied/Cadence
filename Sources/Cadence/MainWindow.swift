@@ -5,6 +5,7 @@ import SwiftUI
 struct MainWindow: View {
   @Environment(Workspace.self) private var workspace
   @Environment(Player.self) private var player
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var mode
   @AppStorage("theme") private var theme = Theme.apple
   @State private var keyboardNavigation = false
@@ -56,6 +57,7 @@ struct MainWindow: View {
       LoginSheet().environment(workspace)
     }
     .tint(palette.accent)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: palette)
     .ignoresSafeArea(.container, edges: .top)
   }
 }
