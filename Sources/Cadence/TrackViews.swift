@@ -1,0 +1,223 @@
+import Music
+import Playback
+import SwiftUI
+
+func timeString(_ seconds: Int) -> String {
+  let seconds = max(0, seconds)
+  if seconds >= 3600 {
+    return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+  }
+  return String(format: "%d:%02d", seconds / 60, seconds % 60)
+}
+
+struct Heart: View {
+  @Environment(Player.self) private var player
+  let track: Track
+
+  var body: some View {
+    let liked = player.library.likes(track)
+    Button {
+      player.library.toggle(track)
+    } label: {
+      Image(systemName: liked ? "heart.fill" : "heart")
+        .foregroundStyle(liked ? Color.cadence : Color.secondary)
+        .frame(width: 22, height: 26)
+    }
+    .buttonStyle(.plain)
+    .help(liked ? "Unlike" : "Like")
+    .accessibilityLabel(liked ? "Unlike" : "Like")
+  }
+}
+
+struct TrackMenu: View {
+  @Environment(Workspace.self) private var workspace
+  @Environment(Player.self) private var player
+  let track: Track
+
+  var body: some View {
+    Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+      player.enqueue(track, next: true)
+    }
+    Button("Add to Queue", systemImage: "text.append") { player.enqueue(track) }
+    Button {
+      player.library.toggle(track)
+    } label: {
+      if player.library.likes(track) {
+        Label("Unlike", systemImage: "heart.slash")
+      } else {
+        Label("Like", systemImage: "heart")
+      }
+    }
+    Divider()
+    if let artist = track.artistLink {
+      Button("Go to Artist", systemImage: "person.crop.circle") { workspace.show(artist) }
+    }
+    if let album = track.albumLink {
+      Button("Go to Album", systemImage: "square.stack") { workspace.show(album) }
+    }
+    if let url = track.shareURL {
+      Button("Copy Link", systemImage: "link") {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+      }
+    }
+  }
+}
+
+struct TrackRow: View {
+  @Environment(Player.self) private var player
+  let track: Track
+  var compact = false
+  var queueIndex: Int?
+  let action: () -> Void
+  @State private var hovered = false
+
+  var body: some View {
+    let current = queueIndex.map { $0 == player.index } ?? (player.current?.id == track.id)
+    let size: CGFloat = compact ? 44 : 46
+    HStack(spacing: 6) {
+      Button(action: action) {
+        HStack(spacing: 11) {
+          Artwork(url: track.artwork, size: size)
+            .overlay {
+              if hovered || current {
+                RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.36))
+                Image(systemName: current && player.active ? "pause.fill" : "play.fill")
+                  .foregroundStyle(.white)
+              }
+            }
+          VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: track.title).font(.system(size: 14, weight: .medium))
+              .foregroundStyle(current ? Color.cadence : Color.primary)
+            Text(verbatim: track.artist).font(.system(size: 12)).foregroundStyle(.secondary)
+          }
+          .lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          if !compact {
+            if let album = track.album {
+              Text(verbatim: album).font(.callout).foregroundStyle(.secondary)
+                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let length = track.duration {
+              Text(timeString(length)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            }
+          }
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      if !compact { Heart(track: track) }
+      Menu {
+        TrackMenu(track: track)
+        if let queueIndex, !current {
+          Divider()
+          Button("Remove from Queue", systemImage: "minus.circle") { player.remove(queueIndex) }
+        }
+      } label: {
+        Image(systemName: "ellipsis").frame(width: 20, height: 28).contentShape(Rectangle())
+      }
+      .menuIndicator(.hidden)
+      .tint(.secondary)
+      .menuStyle(.borderlessButton)
+      .fixedSize()
+      .foregroundStyle(.secondary)
+      .accessibilityLabel("More")
+    }
+    .padding(.horizontal, 7)
+    .frame(height: size + 12)
+    .background(
+      hovered ? Color.primary.opacity(0.055) : .clear, in: RoundedRectangle(cornerRadius: 10)
+    )
+    .onHover { hovered = $0 }
+    .contextMenu { TrackMenu(track: track) }
+  }
+}
+
+struct TrackList: View {
+  @Environment(Player.self) private var player
+  let tracks: [Track]
+
+  var body: some View {
+    LazyVStack(spacing: 1) {
+      ForEach(tracks.indices, id: \.self) { offset in
+        TrackRow(track: tracks[offset]) {
+          if player.current?.id == tracks[offset].id && player.queue == tracks
+            && player.index == offset
+          {
+            player.toggle()
+          } else {
+            player.play(tracks, at: offset)
+          }
+        }
+        if offset != tracks.indices.last {
+          Divider().padding(.leading, 64)
+        }
+      }
+    }
+  }
+}
+
+struct PlayActions: View {
+  @Environment(Player.self) private var player
+  let tracks: [Track]
+  var body: some View {
+    HStack(spacing: 8) {
+      Button {
+        player.shuffle = false
+        player.play(tracks)
+      } label: {
+        Label("Play", systemImage: "play.fill")
+      }
+      .buttonStyle(.borderedProminent)
+      Button {
+        if let start = tracks.indices.randomElement() {
+          player.shuffle = true
+          player.play(tracks, at: start)
+        }
+      } label: {
+        Label("Shuffle", systemImage: "shuffle")
+      }
+      .buttonStyle(.bordered)
+    }
+    .buttonBorderShape(.capsule)
+    .disabled(tracks.isEmpty)
+  }
+}
+
+struct LocalTracks: View {
+  @Environment(Player.self) private var player
+  let favorites: Bool
+  @State private var confirm = false
+
+  var body: some View {
+    let tracks = favorites ? player.library.likes : player.library.history
+    if tracks.isEmpty {
+      if favorites {
+        ContentUnavailableView(
+          "No liked songs", systemImage: "heart",
+          description: Text("Click the heart on a song to save it here."))
+      } else {
+        ContentUnavailableView("No listening history", systemImage: "clock.arrow.circlepath")
+      }
+    } else {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 20) {
+          HStack {
+            Text(favorites ? "Liked Songs" : "Recently Played").font(.largeTitle.bold())
+            Spacer()
+            if !favorites {
+              Button("Clear History", systemImage: "trash") { confirm = true }
+                .labelStyle(.iconOnly)
+                .confirmationDialog("Clear listening history on this Mac?", isPresented: $confirm) {
+                  Button("Clear History", role: .destructive) { player.library.clearHistory() }
+                }
+            }
+            PlayActions(tracks: tracks)
+          }
+          TrackList(tracks: tracks)
+        }
+        .padding(28)
+      }
+    }
+  }
+}

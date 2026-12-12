@@ -67,7 +67,7 @@ public struct Shelf: Sendable {
   public var content: Content
 }
 
-public struct Cursor: Sendable {
+public struct Cursor: Hashable, Sendable {
   let token: String
   let visitor: String?
 }
@@ -75,7 +75,7 @@ public struct Cursor: Sendable {
 public struct Page: Sendable {
   public let moods: [CollectionLink]
   public var shelves: [Shelf]
-  public let continuation: Cursor?
+  public var continuation: Cursor?
   public let artwork: URL?
   public let subtitle: String?
 }
