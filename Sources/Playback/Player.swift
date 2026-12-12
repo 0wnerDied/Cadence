@@ -40,10 +40,16 @@ public enum Phase: Equatable, Sendable {
   public private(set) var canSeek = false
   public private(set) var queue: [Track] = []
   public private(set) var index = 0
-  public var loop: Loop = .off { didSet { updateNowPlaying() } }
+  public var loop: Loop = .off {
+    didSet {
+      refreshPreparation()
+      updateNowPlaying()
+    }
+  }
   public var shuffle = false {
     didSet {
       resetShuffle()
+      refreshPreparation()
       updateNowPlaying()
     }
   }
@@ -57,6 +63,7 @@ public enum Phase: Equatable, Sendable {
   }
 
   private let output = AVPlayer()
+  private let upcoming = UpcomingTrack()
   private var remaining: [Int] = []
   private var previousIndices: [Int] = []
   private var requested = false
@@ -83,7 +90,10 @@ public enum Phase: Equatable, Sendable {
       MainActor.assumeIsolated {
         guard let self, self.output.currentItem != nil, self.seekID == nil else { return }
         let seconds = self.output.currentTime().seconds
-        if seconds.isFinite { self.timeline.elapsed = max(seconds, 0) }
+        if seconds.isFinite {
+          self.timeline.elapsed = max(seconds, 0)
+          if self.phase == .playing { self.refreshPreparation() }
+        }
       }
     }
   }
@@ -127,6 +137,7 @@ public enum Phase: Equatable, Sendable {
       remaining = remaining.map { $0 >= offset ? $0 + 1 : $0 }
       if next { remaining.append(offset) } else { remaining.insert(offset, at: 0) }
     }
+    refreshPreparation()
     updateNowPlaying()
   }
 
@@ -137,6 +148,7 @@ public enum Phase: Equatable, Sendable {
     func reindex(_ i: Int) -> Int? { i == offset ? nil : (i > offset ? i - 1 : i) }
     remaining = remaining.compactMap(reindex)
     previousIndices = previousIndices.compactMap(reindex)
+    refreshPreparation()
     updateNowPlaying()
   }
 
@@ -170,6 +182,7 @@ public enum Phase: Equatable, Sendable {
     switch phase {
     case .playing, .resolving, .buffering:
       requested = false
+      upcoming.cancel()
       if output.currentItem == nil { detachItem() } else { output.pause() }
       phase = .paused
     case .paused:
@@ -191,6 +204,7 @@ public enum Phase: Equatable, Sendable {
     let seconds = min(max(target, 0), timeline.duration)
     if phase == .ended { phase = .paused }
     timeline.elapsed = seconds
+    refreshPreparation()
     let id = UUID()
     seekID = id
     output.seek(
@@ -211,6 +225,20 @@ public enum Phase: Equatable, Sendable {
     remaining = shuffle ? queue.indices.filter { $0 != index }.shuffled() : []
   }
 
+  private func refreshPreparation() {
+    let left = timeline.duration - timeline.elapsed
+    guard phase == .playing, timeline.duration > 0, left <= 16, loop != .track, canAdvance else {
+      upcoming.cancel()
+      return
+    }
+    let offset = shuffle ? remaining.last : (index + 1 < queue.count ? index + 1 : 0)
+    guard let offset, queue.indices.contains(offset), offset != index else {
+      upcoming.cancel()
+      return
+    }
+    upcoming.prepare(queue[offset], using: client)
+  }
+
   private func detachItem() {
     lookup?.cancel()
     lookup = nil
@@ -225,10 +253,12 @@ public enum Phase: Equatable, Sendable {
     output.replaceCurrentItem(with: nil)
     loader?.stop()
     loader = nil
+    upcoming.cancel()
   }
 
   private func load() {
     guard let current else { return }
+    let prepared = upcoming.take(for: current)
     detachItem()
     timeline.elapsed = 0
     timeline.duration = Double(current.duration ?? 0)
@@ -236,23 +266,30 @@ public enum Phase: Equatable, Sendable {
     requested = true
     updateNowPlaying()
     let revision = generation
+    if let prepared {
+      install(prepared, revision: revision)
+      return
+    }
     lookup = Task { [weak self, client] in
       do {
         let stream = try await client.stream(for: current)
         guard let self, self.generation == revision else { return }
-        if let seconds = stream.duration, seconds > 0 { self.timeline.duration = Double(seconds) }
-        let loader = MediaLoader(stream: stream)
-        self.loader = loader
-        self.phase = .buffering
-        let item = loader.item()
-        self.observe(item, revision: revision)
-        self.output.replaceCurrentItem(with: item)
-        if self.requested { self.output.play() }
+        self.install(MediaLoader(stream: stream), revision: revision)
       } catch {
         guard let self, self.generation == revision else { return }
         self.fail(error)
       }
     }
+  }
+
+  private func install(_ loader: MediaLoader, revision: UUID) {
+    if let seconds = loader.duration, seconds > 0 { timeline.duration = Double(seconds) }
+    self.loader = loader
+    phase = .buffering
+    let item = loader.item()
+    observe(item, revision: revision)
+    output.replaceCurrentItem(with: item)
+    if requested { output.play() }
   }
 
   private func observe(_ item: AVPlayerItem, revision: UUID) {
@@ -309,6 +346,7 @@ public enum Phase: Equatable, Sendable {
       next()
     } else {
       requested = false
+      upcoming.cancel()
       phase = .ended
       updateNowPlaying()
     }

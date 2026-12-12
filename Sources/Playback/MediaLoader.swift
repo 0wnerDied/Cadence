@@ -26,6 +26,7 @@ final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionData
   private var failed = false
   private var retried = false
   private var session: URLSession?
+  var duration: Int? { stream.duration }
 
   init(stream: Music.Stream) {
     self.stream = stream
@@ -47,6 +48,14 @@ final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionData
     let item = AVPlayerItem(asset: asset)
     item.preferredForwardBufferDuration = 6
     return item
+  }
+
+  func prepare() {
+    queue.async { [self] in
+      guard session != nil, transfer == nil, length == nil else { return }
+      limit = Int64(Self.blockSize)
+      fetch()
+    }
   }
 
   func stop() {
@@ -186,7 +195,7 @@ final class MediaLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionData
   }
 
   private func fail(_ error: Error) {
-    failed = true
+    failed = !pending.isEmpty
     transfer?.cancel()
     transfer = nil
     for request in pending { request.finishLoading(with: error) }
