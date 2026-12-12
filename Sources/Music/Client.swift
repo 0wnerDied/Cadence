@@ -85,6 +85,7 @@ public actor MusicClient {
         return Stream(
           url: url,
           userAgent: Self.producerAgent,
+          audioOnly: format["mimeType"].string?.hasPrefix("audio/") == true,
           duration: root["videoDetails"]["lengthSeconds"].string.flatMap(Int.init)
         )
       }

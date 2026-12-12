@@ -2,6 +2,20 @@ import Foundation
 import Testing
 
 @testable import Music
+@testable import Playback
+
+@Test func validatesMediaByteRanges() throws {
+  let header = try #require(MediaRange("bytes 4194304-4713997/4713998"))
+  #expect(header.start == 4_194_304)
+  #expect(header.end == 4_713_998)
+  #expect(header.size == 4_713_998)
+  for invalid in [
+    "bytes */100", "bytes 1-0/8", "bytes -1-2/8", "bytes 0-8/8", "bytes 0-1/*",
+    "bytes 1-9223372036854775807/9223372036854775808", "items 0-1/3",
+  ] {
+    #expect(MediaRange(invalid) == nil)
+  }
+}
 
 @Test func playlistPreservesOccurrencesAndFixedDurations() throws {
   let row = """

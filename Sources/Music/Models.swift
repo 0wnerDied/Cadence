@@ -83,6 +83,7 @@ public struct Page: Sendable {
 public struct Stream: Sendable {
   public let url: URL
   public let userAgent: String
+  public let audioOnly: Bool
   public let duration: Int?
 }
 

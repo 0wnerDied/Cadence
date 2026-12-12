@@ -8,6 +8,6 @@ let package = Package(
     .target(name: "Music"),
     .target(name: "Playback", dependencies: ["Music"]),
     .executableTarget(name: "Cadence", dependencies: ["Music", "Playback"]),
-    .testTarget(name: "MusicTests", dependencies: ["Music"]),
+    .testTarget(name: "MusicTests", dependencies: ["Music", "Playback"]),
   ]
 )

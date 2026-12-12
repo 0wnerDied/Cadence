@@ -46,6 +46,7 @@ public enum Phase: Equatable, Sendable {
   private var previousIndices: [Int] = []
   private var requested = false
   private var generation = UUID()
+  @ObservationIgnored private var loader: MediaLoader?
   @ObservationIgnored private var lookup: Task<Void, Never>?
   @ObservationIgnored private var clock: Any?
   @ObservationIgnored private var observation: NSKeyValueObservation?
@@ -181,6 +182,8 @@ public enum Phase: Equatable, Sendable {
     notifications.removeAll()
     output.pause()
     output.replaceCurrentItem(with: nil)
+    loader?.stop()
+    loader = nil
   }
 
   private func load() {
@@ -197,9 +200,9 @@ public enum Phase: Equatable, Sendable {
         let stream = try await client.stream(for: current)
         guard let self, self.generation == revision else { return }
         if let seconds = stream.duration, seconds > 0 { self.timeline.duration = Double(seconds) }
-        let asset = AVURLAsset(
-          url: stream.url, options: [AVURLAssetHTTPUserAgentKey: stream.userAgent])
-        let item = AVPlayerItem(asset: asset)
+        let loader = MediaLoader(stream: stream)
+        self.loader = loader
+        let item = loader.item()
         self.observe(item, revision: revision)
         self.output.replaceCurrentItem(with: item)
         if self.requested { self.output.play() }

@@ -10,6 +10,8 @@
 
 播放层使用 AVPlayer。队列按出现位置标识曲目，保留重复项。切歌时旧请求、观察者和完成通知失效，避免旧歌曲覆盖新选择。计时状态单独更新，系统媒体键通过 MediaPlayer 接入。历史从播放器进入播放状态时开始记录。
 
+媒体加载器在串行队列上合并文件头探测和音频读取，按需请求 MP4 字节区间。响应区间和总长度通过校验后，收到的数据直接交给 AVPlayer。内存只保留当前块和前一块，连接中断或超时时从断点重试一次。切歌时取消传输并释放缓存。
+
 ## 参考
 
 界面与交互参考 [Metrolist](https://github.com/MetrolistGroup/Metrolist)。目录和媒体请求参考 [InnerTubeX 的客户端定义](https://github.com/MetrolistGroup/innertubex/blob/96a4731632ef132eee52c8bdfd028c2dd62e194a/src/commonMain/kotlin/com/metrolist/innertubex/models/YouTubeClient.kt)。这些非公开接口可能随服务端变化。
