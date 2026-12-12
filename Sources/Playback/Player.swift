@@ -38,7 +38,9 @@ public enum Phase: Equatable, Sendable {
   }
   public private(set) var canSeek = false
   public private(set) var queue: [Track] = []
-  public private(set) var index = 0
+  public private(set) var playOrder: [Int] = []
+  private var cursor = 0
+  public var index: Int { playOrder.indices.contains(cursor) ? playOrder[cursor] : 0 }
   public var loop: Loop = .off {
     didSet {
       refreshPreparation()
@@ -47,7 +49,8 @@ public enum Phase: Equatable, Sendable {
   }
   public var shuffle = false {
     didSet {
-      resetShuffle()
+      guard oldValue != shuffle else { return }
+      resetOrder(startingAt: index)
       refreshPreparation()
       updateNowPlaying()
     }
@@ -68,17 +71,11 @@ public enum Phase: Equatable, Sendable {
   public var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
   public var active: Bool { phase == .playing || phase.waiting || phase == .signingIn }
   public var canAdvance: Bool {
-    current != nil && (loop == .queue || (shuffle ? !remaining.isEmpty : index < queue.count - 1))
-  }
-  public var playOrder: [Int] {
-    guard shuffle, current != nil else { return Array(queue.indices) }
-    return previousIndices + [index] + remaining.reversed()
+    !playOrder.isEmpty && (loop == .queue || cursor + 1 < playOrder.count)
   }
 
   private let account: any AccountPlayback
   private var attached = false
-  private var remaining: [Int] = []
-  private var previousIndices: [Int] = []
   private var requested = false
   public private(set) var generation = UUID()
   @ObservationIgnored private var deadline: Task<Void, Never>?
@@ -94,15 +91,12 @@ public enum Phase: Equatable, Sendable {
   }
 
   private func restore(_ snapshot: PlaybackSnapshot) {
-    queue = snapshot.queue
-    index = snapshot.index
+    shuffle = snapshot.shuffle
     loop = snapshot.loop
     volume = snapshot.volume
-    shuffle = snapshot.shuffle
-    if shuffle, let current = snapshot.order.firstIndex(of: index) {
-      previousIndices = Array(snapshot.order.prefix(current))
-      remaining = snapshot.order.dropFirst(current + 1).reversed()
-    }
+    queue = snapshot.queue
+    playOrder = snapshot.order
+    cursor = snapshot.order.firstIndex(of: snapshot.index) ?? 0
     timeline.duration = snapshot.duration
     timeline.elapsed = snapshot.elapsed
     canSeek = snapshot.duration > 0
@@ -112,19 +106,20 @@ public enum Phase: Equatable, Sendable {
   public func play(_ tracks: [Track], at offset: Int = 0) {
     guard tracks.indices.contains(offset) else { return }
     queue = tracks
-    index = offset
-    resetShuffle()
+    resetOrder(startingAt: offset)
     load()
   }
 
   public func select(_ offset: Int) {
     guard queue.indices.contains(offset) else { return }
-    if shuffle, offset != index {
-      previousIndices.removeAll { $0 == offset }
-      previousIndices.append(index)
-      remaining.removeAll { $0 == offset }
+    if !shuffle {
+      cursor = offset
+    } else if offset != index, let selected = playOrder.firstIndex(of: offset) {
+      if selected <= cursor { cursor -= 1 }
+      playOrder.remove(at: selected)
+      cursor += 1
+      playOrder.insert(offset, at: cursor)
     }
-    index = offset
     load()
   }
 
@@ -142,24 +137,32 @@ public enum Phase: Equatable, Sendable {
       play([track])
       return
     }
-    let offset = next ? index + 1 : queue.count
-    queue.insert(track, at: offset)
-    if shuffle {
-      previousIndices = previousIndices.map { $0 >= offset ? $0 + 1 : $0 }
-      remaining = remaining.map { $0 >= offset ? $0 + 1 : $0 }
-      if next { remaining.append(offset) } else { remaining.insert(offset, at: 0) }
-    }
+    insert(track, next: next)
     refreshPreparation()
     updateNowPlaying()
   }
 
+  private func insert(_ track: Track, next: Bool) {
+    let offset = next ? index + 1 : queue.count
+    queue.insert(track, at: offset)
+    if shuffle && next {
+      var order = playOrder.map { $0 >= offset ? $0 + 1 : $0 }
+      order.insert(offset, at: cursor + 1)
+      playOrder = order
+    } else {
+      playOrder.append(playOrder.count)
+    }
+  }
+
   public func remove(_ offset: Int) {
-    guard queue.indices.contains(offset), offset != index else { return }
+    guard offset != index, let source = playOrder.firstIndex(of: offset) else { return }
     queue.remove(at: offset)
-    if offset < index { index -= 1 }
-    func reindex(_ i: Int) -> Int? { i == offset ? nil : (i > offset ? i - 1 : i) }
-    remaining = remaining.compactMap(reindex)
-    previousIndices = previousIndices.compactMap(reindex)
+    if source < cursor { cursor -= 1 }
+    if shuffle {
+      playOrder = playOrder.compactMap { $0 == offset ? nil : ($0 > offset ? $0 - 1 : $0) }
+    } else {
+      playOrder.removeLast()
+    }
     refreshPreparation()
     updateNowPlaying()
   }
@@ -170,10 +173,10 @@ public enum Phase: Equatable, Sendable {
     guard queue.indices.contains(offset) else { return nil }
     let step = direction == .up ? -1 : 1
     if shuffle {
-      guard let source = remaining.firstIndex(of: offset),
-        remaining.indices.contains(source - step)
+      guard let source = playOrder.firstIndex(of: offset), source > cursor,
+        source + step > cursor, playOrder.indices.contains(source + step)
       else { return nil }
-      return (source, source - step)
+      return (source, source + step)
     }
     guard queue.indices.contains(offset + step) else { return nil }
     return (offset, offset + step)
@@ -186,10 +189,10 @@ public enum Phase: Equatable, Sendable {
   public func move(_ offset: Int, _ direction: Direction) {
     guard let (from, to) = adjacent(to: offset, direction) else { return }
     if shuffle {
-      remaining.swapAt(from, to)
+      playOrder.swapAt(from, to)
     } else {
       queue.swapAt(from, to)
-      if index == from { index = to } else if index == to { index = from }
+      if cursor == from { cursor = to } else if cursor == to { cursor = from }
     }
     refreshPreparation()
     updateNowPlaying()
@@ -199,8 +202,8 @@ public enum Phase: Equatable, Sendable {
     requested = false
     detachItem()
     queue = []
-    index = 0
-    resetShuffle()
+    playOrder = []
+    cursor = 0
     timeline.elapsed = 0
     timeline.duration = 0
     library.savePlayback(nil)
@@ -208,27 +211,24 @@ public enum Phase: Equatable, Sendable {
   }
 
   public func next() {
-    if shuffle {
-      if remaining.isEmpty && loop == .queue { resetShuffle() }
-      if let offset = remaining.last { select(offset) } else if loop == .queue { select(index) }
-    } else if index < queue.count - 1 {
-      select(index + 1)
-    } else if loop == .queue {
-      select(0)
+    guard canAdvance else { return }
+    if cursor + 1 < playOrder.count {
+      cursor += 1
+    } else if shuffle && queue.count > 1 {
+      resetOrder(startingAt: index)
+      cursor = 1
+    } else {
+      cursor = 0
     }
+    load()
   }
 
   public func previous() {
-    if canSeek && timeline.elapsed > 3 {
+    if (canSeek && timeline.elapsed > 3) || cursor == 0 {
       seek(to: 0)
-    } else if shuffle, let last = previousIndices.popLast() {
-      remaining.append(index)
-      index = last
-      load()
-    } else if !shuffle && index > 0 {
-      select(index - 1)
     } else {
-      seek(to: 0)
+      cursor -= 1
+      load()
     }
   }
 
@@ -261,16 +261,22 @@ public enum Phase: Equatable, Sendable {
     updateNowPlaying()
   }
 
-  private func resetShuffle() {
-    previousIndices = []
-    remaining = shuffle ? queue.indices.filter { $0 != index }.shuffled() : []
+  private func resetOrder(startingAt offset: Int) {
+    var order = Array(queue.indices)
+    if shuffle, !order.isEmpty {
+      order.swapAt(0, offset)
+      order[1...].shuffle()
+    }
+    playOrder = order
+    cursor = shuffle ? 0 : offset
   }
 
   private func refreshPreparation() {
-    let offset = shuffle ? remaining.last : (index + 1 < queue.count ? index + 1 : 0)
+    let next = cursor + 1
     if phase == .playing || phase == .paused, attached, canAdvance,
-      let offset, queue.indices.contains(offset), offset != index
+      next < playOrder.count || !shuffle, queue.count > 1
     {
+      let offset = playOrder[next < playOrder.count ? next : 0]
       account.prepare(queue[offset])
     } else {
       account.prepare(nil)
@@ -315,12 +321,8 @@ public enum Phase: Equatable, Sendable {
       if requested { phase = .buffering }
     case .changed(let track):
       guard track.id != current?.id else { return }
-      enqueue(track, next: true)
-      if shuffle {
-        previousIndices.append(index)
-        remaining.removeAll { $0 == index + 1 }
-      }
-      index += 1
+      insert(track, next: true)
+      cursor += 1
       timeline.elapsed = 0
       timeline.duration = 0
       canSeek = false

@@ -27,6 +27,7 @@ struct PlaybackSnapshot: Codable {
       (0...Double(Int32.max)).contains(duration), (0...duration).contains(elapsed),
       queue.indices.contains(index), order.count == queue.count
     else { return false }
+    if !shuffle { return order.elementsEqual(queue.indices) }
     return order.allSatisfy(queue.indices.contains) && Set(order).count == queue.count
   }
 }
