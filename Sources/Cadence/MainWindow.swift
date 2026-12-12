@@ -82,6 +82,7 @@ struct MainWindow: View {
       reduceMotion ? nil : .easeInOut(duration: 0.18), value: workspace.playback.showingSite
     )
     .environment(\.palette, palette)
+    .modifier(AccountEditPresentation())
     .focusEffectDisabled(!keyboardNavigation)
     .onKeyPress(.tab) {
       keyboardNavigation = true

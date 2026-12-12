@@ -154,6 +154,7 @@ struct AccountView: View {
           }
           Spacer()
           if account.connected {
+            NewPlaylistButton()
             Button("Refresh", systemImage: "arrow.clockwise") {
               if workspace.librarySection == .playlists {
                 account.refresh()
@@ -161,7 +162,7 @@ struct AccountView: View {
                 workspace.refresh()
               }
             }
-            .disabled(account.refreshing)
+            .disabled(account.refreshing || workspace.editor.busy)
           }
           Button("Sign Out") { confirm = true }
             .confirmationDialog("Remove this Mac’s Cadence web sign-in?", isPresented: $confirm) {

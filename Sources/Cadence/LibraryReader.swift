@@ -28,6 +28,7 @@ enum LibraryFeed: Hashable {
     }
     let items: Items
     let next: Int?
+    let editable: Bool
   }
 
   private var page: MusicPage?
@@ -80,7 +81,7 @@ enum LibraryFeed: Hashable {
                 id: id, title: title, subtitle: row["subtitle"] ?? "", image: row["image"])
             }
             if end > offset && links.isEmpty && !more { throw MusicError.invalidResponse }
-            return Batch(items: .collections(links), next: next)
+            return Batch(items: .collections(links), next: next, editable: false)
           }
           let tracks = rows.compactMap { row -> Track? in
             guard let id = row["id"], let title = row["title"] else { return nil }
@@ -89,7 +90,8 @@ enum LibraryFeed: Hashable {
               album: row["album"], time: row["time"])
           }
           if end > offset && tracks.isEmpty && !more { throw MusicError.invalidResponse }
-          return Batch(items: .tracks(tracks), next: next)
+          return Batch(
+            items: .tracks(tracks), next: next, editable: data["editable"] as? Bool == true)
         }
       }
       try await Task.sleep(for: .milliseconds(250))
@@ -107,6 +109,9 @@ enum LibraryFeed: Hashable {
     if (visible(nav?.querySelector('a[href*="/ServiceLogin"], a[href*="/signin"]')))
       return {signedOut: true};
     const playlist = target.pathname === '/playlist';
+    const header = document.querySelector('ytmusic-responsive-header-renderer, ytmusic-detail-header-renderer');
+    const editable = playlist && [...(header?.querySelectorAll('button') || [])].some(button =>
+      visible(button) && \(AccountControls.editLabels).includes(button.getAttribute('aria-label')));
     const collection = !playlist && target.pathname !== '/library/songs';
     const scope = playlist ? 'ytmusic-playlist-shelf-renderer'
       : 'ytmusic-browse-response :is(ytmusic-shelf-renderer, ytmusic-grid-renderer)';
@@ -114,7 +119,7 @@ enum LibraryFeed: Hashable {
     const rows = shelf?.querySelectorAll('ytmusic-responsive-list-item-renderer, ytmusic-two-row-item-renderer');
     if (!rows?.length) {
       if (visible(document.querySelector('ytmusic-browse-response ytmusic-message-renderer')))
-        return {rows: [], end: 0, more: false};
+        return {rows: [], end: 0, more: false, editable};
       return null;
     }
     if (start >= rows.length) {
@@ -155,6 +160,6 @@ enum LibraryFeed: Hashable {
     }
     const more = end < rows.length || !!shelf.querySelector('#continuations > *, ytmusic-continuation-item-renderer')
       || !!visible(shelf.querySelector('#continuation'));
-    return {rows:items, end, more};
+    return {rows:items, end, more, editable};
     """
 }

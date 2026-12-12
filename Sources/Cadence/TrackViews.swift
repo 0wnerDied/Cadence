@@ -25,8 +25,8 @@ struct Heart: View {
         .frame(width: 22, height: 26)
     }
     .buttonStyle(.plain)
-    .help(liked ? "Unlike" : "Like")
-    .accessibilityLabel(liked ? "Unlike" : "Like")
+    .help(liked ? "Remove from Mac Favorites" : "Add to Mac Favorites")
+    .accessibilityLabel(liked ? "Remove from Mac Favorites" : "Add to Mac Favorites")
   }
 }
 
@@ -44,10 +44,15 @@ struct TrackMenu: View {
       player.library.toggle(track)
     } label: {
       if player.library.likes(track) {
-        Label("Unlike", systemImage: "heart.slash")
+        Label("Remove from Mac Favorites", systemImage: "heart.slash")
       } else {
-        Label("Like", systemImage: "heart")
+        Label("Add to Mac Favorites", systemImage: "heart")
       }
+    }
+    if workspace.account.connected {
+      Divider()
+      AccountTrackActions(track: track)
+        .disabled(workspace.editor.busy)
     }
     Divider()
     Button("Song Radio", systemImage: "dot.radiowaves.left.and.right") {

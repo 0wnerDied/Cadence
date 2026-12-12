@@ -14,13 +14,22 @@ struct LibraryFeedView: View {
   @State private var tracks: [Track] = []
   @State private var collections: [CollectionLink] = []
   @State private var phase: Phase = .loading(0)
+  @State private var editable = false
+
+  private var editablePlaylist: CollectionLink? {
+    guard editable, case .playlist(let link) = source else { return nil }
+    return link
+  }
 
   var body: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 26) {
         if case .playlist(let link) = source {
           CollectionHeader(link: link) {
-            if !tracks.isEmpty { PlayActions(tracks: tracks) }
+            HStack(spacing: 10) {
+              if !tracks.isEmpty { PlayActions(tracks: tracks) }
+              if editable { PlaylistEditMenu(link: link) }
+            }
           }
         } else if !tracks.isEmpty {
           PlayActions(tracks: tracks)
@@ -28,7 +37,9 @@ struct LibraryFeedView: View {
         if !collections.isEmpty {
           LibraryGrid(links: collections)
         }
-        if !tracks.isEmpty { TrackList(tracks: tracks) }
+        if !tracks.isEmpty {
+          TrackList(tracks: tracks).environment(\.editablePlaylist, editablePlaylist)
+        }
         switch phase {
         case .loading:
           ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 32)
@@ -55,6 +66,7 @@ struct LibraryFeedView: View {
       do {
         let batch = try await reader.read(source, from: start, store: workspace.account.store)
         try Task.checkCancellation()
+        editable = batch.editable
         switch batch.items {
         case .tracks(let songs): tracks.append(contentsOf: songs)
         case .collections(let links):

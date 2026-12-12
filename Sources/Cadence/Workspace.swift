@@ -55,6 +55,7 @@ enum Panel: String, Identifiable {
 
 @MainActor @Observable final class Workspace {
   let account: Account
+  let editor = AccountEditor()
   let playback: MusicOutput
   let player: Player
 
@@ -62,7 +63,10 @@ enum Panel: String, Identifiable {
     self.account = account
     playback = MusicOutput(account: account)
     player = Player(client: MusicClient(), library: library, account: playback)
-    account.disconnected = { [weak player] in player?.disconnectAccount() }
+    account.disconnected = { [weak player, weak editor] in
+      editor?.reset()
+      player?.disconnectAccount()
+    }
   }
   var route: Route = .section(.home)
   var librarySection = LibrarySection.playlists
