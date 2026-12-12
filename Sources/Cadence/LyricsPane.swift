@@ -95,8 +95,11 @@ struct LyricsPane: View {
   var body: some View {
     let duration =
       track.duration.flatMap { $0 > 0 ? Double($0) : nil } ?? player.timeline.duration.rounded()
-    let request = LyricsStore.Request(
-      track: track, match: match, duration: duration, revision: store.revision)
+    let request =
+      player.phase == .selecting
+      ? nil
+      : LyricsStore.Request(
+        track: track, match: match, duration: duration, revision: store.revision)
     VStack(spacing: 0) {
       HStack {
         if !expanded { Text(verbatim: track.title).font(.headline).lineLimit(1) }
@@ -135,7 +138,9 @@ struct LyricsPane: View {
     }
     .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: state.loading)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: store.revision)
-    .task(id: request) { await store.load(request, client: player.client) }
+    .task(id: request) {
+      if let request { await store.load(request, client: player.client) }
+    }
     .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { result in
       guard case .success(let url) = result else { return }
       Task {

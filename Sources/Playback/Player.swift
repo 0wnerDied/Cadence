@@ -8,7 +8,7 @@ public enum Loop: String, CaseIterable, Codable, Sendable {
 }
 
 public enum Phase: Equatable, Sendable {
-  case idle, signingIn, resolving, buffering, playing, paused, ended
+  case idle, selecting, signingIn, resolving, buffering, playing, paused, ended
   case failed(String)
 
   public var waiting: Bool { self == .resolving || self == .buffering }
@@ -72,7 +72,9 @@ public enum Phase: Equatable, Sendable {
     }
   }
   public var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
-  public var active: Bool { phase == .playing || phase.waiting || phase == .signingIn }
+  public var active: Bool {
+    phase == .playing || phase.waiting || phase == .signingIn || phase == .selecting
+  }
   public var canAdvance: Bool {
     !playOrder.isEmpty && (loop == .queue || cursor + 1 < playOrder.count)
   }
@@ -81,6 +83,7 @@ public enum Phase: Equatable, Sendable {
   private var attached = false
   private var requested = false
   public private(set) var generation = UUID()
+  @ObservationIgnored private var selection: Task<Void, Never>?
   @ObservationIgnored private var deadline: Task<Void, Never>?
   @ObservationIgnored private var commands: [(MPRemoteCommand, Any)] = []
 
@@ -238,7 +241,7 @@ public enum Phase: Equatable, Sendable {
   public func toggle() {
     guard current != nil else { return }
     switch phase {
-    case .playing, .resolving, .buffering, .signingIn:
+    case .playing, .resolving, .buffering, .signingIn, .selecting:
       requested = false
       if attached { account.pause() } else { detachItem() }
       phase = .paused
@@ -287,6 +290,8 @@ public enum Phase: Equatable, Sendable {
   }
 
   private func detachItem(keeping track: Track? = nil) {
+    selection?.cancel()
+    selection = nil
     phase = .idle
     canSeek = false
     generation = UUID()
@@ -296,17 +301,31 @@ public enum Phase: Equatable, Sendable {
 
   private func load(resuming position: Double = 0) {
     guard let current else { return }
+    let replacing = active && !attached
     detachItem(keeping: current)
     timeline.elapsed = position
     if position == 0 { timeline.duration = Double(current.duration ?? 0) }
-    phase = .signingIn
     requested = true
-    updateNowPlaying()
+    // Leave the first skip and automatic advance on the preloaded path.
+    // Only coalesce selections that interrupt an unfinished load.
+    guard replacing else { return start(current, position: position) }
+    phase = .selecting
+    selection = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(180))
+      guard !Task.isCancelled, let self else { return }
+      selection = nil
+      start(current, position: position)
+    }
+  }
+
+  private func start(_ current: Track, position: Double) {
+    phase = .signingIn
     let revision = generation
     account.start(current, position: position, volume: volume) { [weak self] event in
       guard let self, self.generation == revision else { return }
       self.handle(event)
     }
+    if phase == .signingIn { updateNowPlaying() }
   }
 
   public func disconnectAccount() {
