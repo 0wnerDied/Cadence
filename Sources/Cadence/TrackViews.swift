@@ -161,15 +161,22 @@ struct TrackRow: View {
 struct TrackList: View {
   @Environment(Player.self) private var player
   let tracks: [Track]
+  var numbered = false
 
   var body: some View {
     LazyVStack(spacing: 1) {
       ForEach(tracks.indices, id: \.self) { offset in
-        TrackRow(track: tracks[offset]) {
-          player.activate(tracks, at: offset)
+        HStack(spacing: 4) {
+          if numbered {
+            Text(verbatim: String(offset + 1)).monospacedDigit()
+              .foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
+          }
+          TrackRow(track: tracks[offset]) {
+            player.activate(tracks, at: offset)
+          }
         }
         if offset != tracks.indices.last {
-          Divider().padding(.leading, 64)
+          Divider().padding(.leading, numbered ? 104 : 64)
         }
       }
     }

@@ -60,14 +60,19 @@ extension Node {
   }
 
   fileprivate var endpoint: Browse? {
-    let node = self["navigationEndpoint"]["browseEndpoint"]
+    self["navigationEndpoint"].browse
+  }
+
+  fileprivate var browse: Browse? {
+    let node = self["browseEndpoint"]
     guard let id = node["browseId"].string, !id.hasPrefix("FEmusic_library") else { return nil }
     return Browse(id, params: node["params"].string)
   }
 
   fileprivate var cursor: String? {
     self["continuations"][0]["nextContinuationData"]["continuation"].string
-      ?? self["contents"].items.last?["continuationItemRenderer"]["continuationEndpoint"][
+      ?? first("contents", "items", "continuationItems").items.last?["continuationItemRenderer"][
+        "continuationEndpoint"][
         "continuationCommand"]["token"].string
   }
 
@@ -97,12 +102,16 @@ enum Catalog {
     let primary = body["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]
     let secondary = body["secondaryContents"]["sectionListRenderer"]
     let header = primary["contents"][0]["musicResponsiveHeaderRenderer"]
-    let artwork = header.image ?? parent?.artwork
-    let subtitle = header["straplineTextOne"].text ?? header["subtitle"].text
+    let artist = root["header"].first("musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer")
+    let artwork = header.image ?? parent?.artwork ?? artist.image
+    let subtitle =
+      header["straplineTextOne"].text ?? header["subtitle"].text
+      ?? artist["monthlyListenerCount"].text
     let list = secondary.exists ? secondary : primary
     let more = root["continuationContents"]
     let nextList = more["sectionListContinuation"]
-    let nextShelf = more.first("musicShelfContinuation", "musicPlaylistShelfContinuation")
+    let nextShelf = more.first(
+      "musicShelfContinuation", "musicPlaylistShelfContinuation", "gridContinuation")
     var sections = (continuation ? nextList : list)["contents"].items
     if continuation && nextShelf.exists {
       sections = [more]
@@ -117,19 +126,24 @@ enum Catalog {
     for section in sections {
       let shelf = section.first(
         "musicCarouselShelfRenderer", "musicShelfRenderer", "musicPlaylistShelfRenderer",
-        "musicShelfContinuation", "musicPlaylistShelfContinuation", "appendContinuationItemsAction")
+        "musicShelfContinuation", "musicPlaylistShelfContinuation", "appendContinuationItemsAction",
+        "gridRenderer", "gridContinuation")
       guard shelf.exists else { continue }
-      let heading = shelf["header"]["musicCarouselShelfBasicHeaderRenderer"]["title"]
+      let banner = shelf["header"]["musicCarouselShelfBasicHeaderRenderer"]
+      let heading = banner["title"]
       if heading["runs"][0]["navigationEndpoint"]["browseEndpoint"]["browseId"].string?.hasPrefix(
         "FEmusic_library") == true
       {
         continue
       }
       let title = heading.text ?? shelf["title"].text ?? ""
+      let target =
+        shelf["bottomEndpoint"].browse ?? shelf["title"]["runs"][0].endpoint
+        ?? heading["runs"][0].endpoint ?? banner["moreContentButton"]["buttonRenderer"].endpoint
       if sections.count == 1 { token = shelf.cursor ?? token }
       var tracks: [Track] = []
       var links: [CollectionLink] = []
-      for item in shelf.first("contents", "continuationItems").items {
+      for item in shelf.first("contents", "continuationItems", "items").items {
         if let next = item["continuationItemRenderer"]["continuationEndpoint"][
           "continuationCommand"]["token"].string
         {
@@ -143,8 +157,17 @@ enum Catalog {
           links.append(link)
         }
       }
-      if !tracks.isEmpty { shelves.append(Shelf(title: title, content: .tracks(tracks))) }
-      if !links.isEmpty { shelves.append(Shelf(title: title, content: .collections(links))) }
+      if !tracks.isEmpty {
+        shelves.append(
+          Shelf(
+            title: title, content: .tracks(tracks), more: target,
+            songList: section["musicShelfRenderer"].exists
+              || section["musicPlaylistShelfRenderer"].exists))
+      }
+      if !links.isEmpty {
+        shelves.append(
+          Shelf(title: title, content: .collections(links), more: target, songList: false))
+      }
     }
     let moods = list["header"]["chipCloudRenderer"]["chips"].items.compactMap {
       item -> CollectionLink? in
@@ -182,7 +205,7 @@ enum Catalog {
     let performer =
       byline.isEmpty ? runs.first?["text"].string ?? artist ?? parent?.title ?? "" : byline
     let cover = row.image ?? artwork
-    let albumRun = (runs + row.column(2)["runs"].items).first {
+    let albumRun = (runs + row.column(2)["runs"].items + row.column(3)["runs"].items).first {
       $0.endpoint?.id.hasPrefix("MPRE") == true
     }
     var album: CollectionLink?

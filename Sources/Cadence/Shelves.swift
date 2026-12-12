@@ -3,13 +3,18 @@ import Playback
 import SwiftUI
 
 struct CollectionHeader<Actions: View>: View {
+  @Environment(Workspace.self) private var workspace
   let link: CollectionLink
   var artwork: URL?
   var subtitle: String?
   @ViewBuilder let actions: () -> Actions
 
   var body: some View {
-    HStack(spacing: 22) {
+    let layout =
+      link.isArtist && workspace.panel != nil
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+      : AnyLayout(HStackLayout(spacing: 22))
+    layout {
       if let image = artwork ?? link.artwork {
         Artwork(url: image, size: 168, round: link.isArtist)
       }
@@ -69,7 +74,9 @@ struct ShelfView: View, Equatable {
   }
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-    guard lhs.full == rhs.full, lhs.shelf.title == rhs.shelf.title else { return false }
+    guard lhs.full == rhs.full, lhs.shelf.title == rhs.shelf.title,
+      lhs.shelf.more == rhs.shelf.more, lhs.featured == rhs.featured
+    else { return false }
     switch (lhs.shelf.content, rhs.shelf.content) {
     case (.tracks(let a), .tracks(let b)):
       return (lhs.full || lhs.visibleColumns == rhs.visibleColumns) && a == b
@@ -82,9 +89,11 @@ struct ShelfView: View, Equatable {
 
   @Environment(\.palette) private var palette
   @Environment(Player.self) private var player
+  @Environment(Workspace.self) private var workspace
   let shelf: Shelf
   let width: CGFloat
   var full = false
+  var featured: Browse?
   @State private var position: Int?
 
   var body: some View {
@@ -133,7 +142,9 @@ struct ShelfView: View, Equatable {
             repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: count),
           alignment: .leading, spacing: 20
         ) {
-          ForEach(items.indices, id: \.self) { i in CollectionTile(link: items[i], size: size) }
+          ForEach(items.indices, id: \.self) { i in
+            if items[i].browse != featured { CollectionTile(link: items[i], size: size) }
+          }
         }
       } else {
         VStack(alignment: .leading, spacing: 14) {
@@ -159,11 +170,30 @@ struct ShelfView: View, Equatable {
     return HStack(spacing: 10) {
       Text(verbatim: shelf.title).font(palette.theme.title).lineLimit(1)
       if !tracks.isEmpty {
-        Button("Play", systemImage: "play.circle.fill") { player.play(tracks) }
-          .buttonStyle(.plain).font(.title2).foregroundStyle(palette.accent)
-          .labelStyle(.iconOnly)
+        Button("Play", systemImage: "play.circle.fill") {
+          if case .music(.collection(let artist)) = workspace.route, artist.isArtist,
+            shelf.songList
+          {
+            workspace.artists.play(.fifty, by: artist, in: workspace)
+          } else {
+            player.play(tracks)
+          }
+        }
+        .buttonStyle(.plain).font(.title2).foregroundStyle(palette.accent)
+        .labelStyle(.iconOnly)
       }
       Spacer()
+      if let target = shelf.destination {
+        Button {
+          workspace.show(target)
+        } label: {
+          HStack(spacing: 4) {
+            Text("See All")
+            Image(systemName: "chevron.right").imageScale(.small)
+          }
+          .foregroundStyle(palette.accent)
+        }.buttonStyle(.plain)
+      }
       if count > visible {
         HStack(spacing: 5) {
           Button("Previous Page", systemImage: "chevron.left") {

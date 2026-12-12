@@ -22,6 +22,7 @@ struct CatalogView: View {
   @State private var pending = false
   @State private var moreTask: Task<Void, Never>?
   @State private var currentID = UUID()
+  @State private var match: CollectionLink?
 
   var body: some View {
     GeometryReader { geo in
@@ -29,17 +30,21 @@ struct CatalogView: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: palette.theme == .spotify ? 21 : 27) {
           heading
+          if let match { SearchArtist(artist: match).id(match.browse) }
           if let page {
             if page.shelves.isEmpty {
               ContentUnavailableView("No results", systemImage: "magnifyingglass")
                 .frame(height: 260)
             }
             ForEach(page.shelves.indices, id: \.self) { index in
-              ShelfView(shelf: page.shelves[index], width: width, full: expanded(index))
-                .equatable()
-                .onAppear {
-                  if index == page.shelves.count - 1, !expanded(index), error == nil { more() }
-                }
+              ShelfView(
+                shelf: page.shelves[index], width: width, full: expanded(index),
+                featured: index == 0 ? match?.browse : nil
+              )
+              .equatable()
+              .onAppear {
+                if index == page.shelves.count - 1, !expanded(index), error == nil { more() }
+              }
             }
           }
           if let error {
@@ -73,10 +78,14 @@ struct CatalogView: View {
       currentID = UUID()
       pending = false
       page = nil
+      match = nil
       error = nil
       do {
         let result = try await workspace.page(for: request)
         try Task.checkCancellation()
+        if case .search(let query, let filter) = request {
+          match = result.matchingArtist(query: query, filter: filter)
+        }
         page = result
       } catch {
         if !Task.isCancelled { self.error = error.localizedDescription }
@@ -146,7 +155,9 @@ struct CatalogView: View {
       }
     case .collection(let link):
       CollectionHeader(link: link, artwork: page?.artwork, subtitle: page?.subtitle) {
-        if case .tracks(let tracks) = page?.shelves.first?.content {
+        if link.isArtist {
+          ArtistActions(artist: link)
+        } else if case .tracks(let tracks) = page?.shelves.first?.content {
           PlayActions(tracks: tracks)
         }
       }

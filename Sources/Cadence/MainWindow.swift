@@ -19,6 +19,8 @@ struct MainWindow: View {
         NavigationRail()
         Group {
           switch workspace.route {
+          case .artistSongs(let link):
+            ArtistSongList(artist: link).id(link.browse).id(workspace.reload)
           case .section(.account): AccountView()
           case .accountPlaylist(let browse):
             if let link = workspace.account.profile?.playlists.first(where: { $0.browse == browse })
@@ -86,6 +88,17 @@ struct MainWindow: View {
       return .ignored
     }
     .onAppear { workspace.account.restore() }
+    .alert(
+      "Could not play top songs",
+      isPresented: Binding(
+        get: { workspace.artists.message != nil },
+        set: { if !$0 { workspace.artists.message = nil } }
+      )
+    ) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text(verbatim: workspace.artists.message ?? "")
+    }
     .sheet(
       item: Binding(
         get: { workspace.account.login },

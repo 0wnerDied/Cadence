@@ -79,6 +79,13 @@ public struct Shelf: Sendable {
 
   public let title: String
   public var content: Content
+  public let more: Browse?
+  public let songList: Bool
+
+  public var destination: CollectionLink? {
+    guard let more, !title.isEmpty else { return nil }
+    return CollectionLink(browse: more, title: title, subtitle: "", artwork: nil)
+  }
 }
 
 public struct Cursor: Hashable, Sendable {

@@ -18,6 +18,8 @@
 
 正常退出时保存队列元数据、实际播放顺序和时间位置。恢复前验证播放顺序覆盖整个队列且索引唯一。启动时显示暂停的曲目，用户继续播放并且歌曲允许定位后恢复进度。清空队列同步删除快照。
 
+艺人页按曲目栏提供的目标和参数打开完整榜单。快捷播放只取榜单，等取到所需数量或到达榜尾才替换队列。「全部歌曲」先读榜单，再沿发行目录逐张读取专辑和单曲，按视频标识保留首次出现的曲目。曲目视图排除专辑下的推荐栏。
+
 ## 参考
 
 界面与交互参考 [Metrolist](https://github.com/MetrolistGroup/Metrolist)。目录和媒体请求参考 [InnerTubeX 的客户端定义](https://github.com/MetrolistGroup/innertubex/blob/96a4731632ef132eee52c8bdfd028c2dd62e194a/src/commonMain/kotlin/com/metrolist/innertubex/models/YouTubeClient.kt)。这些非公开接口可能随服务端变化。

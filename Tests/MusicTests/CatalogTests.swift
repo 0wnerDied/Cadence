@@ -67,3 +67,70 @@ import Testing
   #expect(node["two"].httpsURL(domains: domains) == nil)
   #expect(node["three"].httpsURL(domains: domains) != nil)
 }
+
+@Test func artistRankingStaysSeparateFromReleases() throws {
+  func page(_ shelf: String) throws -> Page {
+    let json = """
+      {"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{
+        "sectionListRenderer":{"contents":[\(shelf)]}
+      }}}]}}}
+      """
+    return try Catalog.page(Node(data: Data(json.utf8)))
+  }
+  func song(_ id: String) -> String {
+    """
+    {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"\(id)"},
+       "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"\(id)"}]}}}]}}
+    """
+  }
+  let artist = try page(
+    """
+    {"musicShelfRenderer":{"contents":[\(song("aaaaaaaaaaa"))],
+      "bottomEndpoint":{"browseEndpoint":{"browseId":"VLsongs","params":"ranking"}}}},
+    {"musicCarouselShelfRenderer":{
+      "header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"专辑",
+      "navigationEndpoint":{"browseEndpoint":{"browseId":"MPADartist","params":"albums"}}}]}}},
+      "contents":[{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"首张"}]},
+        "navigationEndpoint":{"browseEndpoint":{"browseId":"MPRE1"}}}}]}},
+    {"musicCarouselShelfRenderer":{"contents":[\(song("vvvvvvvvvvv"))]}}
+    """)
+  #expect(artist.shelves.first?.more == Browse("VLsongs", params: "ranking"))
+  var list = ArtistSongs(page: artist)
+  let ranking = try page(
+    """
+    {"musicPlaylistShelfRenderer":{"contents":[\(song("bbbbbbbbbbb")),\(song("aaaaaaaaaaa")),
+      {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"second"}}}}]}}
+    """)
+  list.consume(ranking)
+  #expect(list.hasMoreRanked)
+  list.consume(
+    try page(
+      """
+      {"musicPlaylistShelfRenderer":{"contents":[\(song("bbbbbbbbbbb")),\(song("ccccccccccc"))]}}
+      """))
+  #expect(!list.hasMoreRanked)
+  list.consume(
+    try page(
+      """
+      {"gridRenderer":{"items":[{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"新专辑"}]},
+         "navigationEndpoint":{"browseEndpoint":{"browseId":"MPRE2"}}}}]}}
+      """))
+  list.consume(
+    try page(
+      """
+      {"musicShelfRenderer":{"contents":[\(song("aaaaaaaaaaa")),\(song("ddddddddddd"))]}},
+      {"musicCarouselShelfRenderer":{"contents":[\(song("vvvvvvvvvvv"))]}}
+      """))
+  #expect(list.hasMore)
+  list.consume(
+    try page(
+      """
+      {"musicShelfRenderer":{"contents":[\(song("eeeeeeeeeee"))]}}
+      """))
+  #expect(!list.hasMore)
+  #expect(list.rankedCount == 3)
+  #expect(
+    list.tracks.map(\.id) == [
+      "bbbbbbbbbbb", "aaaaaaaaaaa", "ccccccccccc", "ddddddddddd", "eeeeeeeeeee",
+    ])
+}

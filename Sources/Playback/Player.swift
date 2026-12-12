@@ -83,7 +83,7 @@ public enum Phase: Equatable, Sendable {
   private var remaining: [Int] = []
   private var previousIndices: [Int] = []
   private var requested = false
-  private var generation = UUID()
+  public private(set) var generation = UUID()
   @ObservationIgnored private var loader: MediaLoader?
   @ObservationIgnored private var lookup: Task<Void, Never>?
   @ObservationIgnored private var deadline: Task<Void, Never>?

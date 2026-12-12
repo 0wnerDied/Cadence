@@ -1,6 +1,14 @@
 "Add to Queue" = "添加到队列";
 "Albums" = "专辑";
 "Artists" = "艺人";
+"Artist" = "艺人";
+"Play Top 50" = "热门 50 首";
+"Play Top 100" = "热门 100 首";
+"All Songs" = "全部歌曲";
+"See All" = "查看全部";
+"No top songs available." = "这位艺人暂无热门歌曲。";
+"Could not play top songs" = "无法播放热门歌曲";
+"OK" = "好";
 "Back" = "返回";
 "Clear" = "清除";
 "Clear History" = "清空历史记录";

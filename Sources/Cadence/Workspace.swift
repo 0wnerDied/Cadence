@@ -30,9 +30,11 @@ enum Route: Hashable {
   case section(Destination)
   case music(Request)
   case accountPlaylist(Browse)
+  case artistSongs(CollectionLink)
 
   var canRefresh: Bool {
     if case .accountPlaylist = self { return true }
+    if case .artistSongs = self { return true }
     return request != nil
   }
 
@@ -97,6 +99,7 @@ enum Panel: String, Identifiable {
   }
 
   var reload = UUID()
+  let artists = ArtistLibrary()
   @ObservationIgnored private var cached: [Request: Page] = [:]
   @ObservationIgnored private var recent: [Request] = []
 
@@ -177,6 +180,8 @@ enum Panel: String, Identifiable {
 
   func refresh() {
     if let request = route.request { cached[request] = nil }
+    if case .artistSongs(let link) = route { cached[.collection(link)] = nil }
+    artists.reset()
     reload = UUID()
   }
 
