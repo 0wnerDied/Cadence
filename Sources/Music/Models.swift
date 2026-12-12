@@ -110,13 +110,15 @@ public enum MusicError: LocalizedError {
 }
 
 extension CollectionLink {
+  public static func artworkURL(_ value: String) -> URL? {
+    Node(string: value).httpsURL(domains: ["ytimg.com", "ggpht.com", "googleusercontent.com"])
+  }
+
   public static func playlist(id: String, title: String, image: String?) -> CollectionLink? {
     guard (2...128).contains(id.utf8.count), !title.isEmpty, title.utf8.count <= 2048,
       id.utf8.allSatisfy({ $0.isVideoIDByte })
     else { return nil }
-    let artwork = image.flatMap {
-      Node(string: $0).httpsURL(domains: ["ytimg.com", "ggpht.com", "googleusercontent.com"])
-    }
+    let artwork = image.flatMap(artworkURL)
     return CollectionLink(browse: Browse("VL" + id), title: title, subtitle: "", artwork: artwork)
   }
 }

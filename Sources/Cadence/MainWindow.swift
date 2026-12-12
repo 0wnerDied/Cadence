@@ -50,12 +50,13 @@ struct MainWindow: View {
       keyboardNavigation = true
       return .ignored
     }
+    .onAppear { workspace.account.restore() }
     .sheet(
-      isPresented: Binding(
-        get: { workspace.account.showingLogin }, set: { workspace.account.showingLogin = $0 })
-    ) {
-      LoginSheet().environment(workspace)
-    }
+      item: Binding(
+        get: { workspace.account.login },
+        set: { if $0 == nil { workspace.account.cancelLogin() } }
+      )
+    ) { browser in LoginSheet(browser: browser) }
     .tint(palette.accent)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: palette)
     .ignoresSafeArea(.container, edges: .top)
@@ -76,25 +77,26 @@ private struct NavigationRail: View {
           Divider().frame(width: 25).padding(.vertical, 6)
         }
         Button {
-          workspace.focusSearch = false
-          if item == .account && !workspace.account.connected {
-            workspace.account.showingLogin = true
-          } else {
-            workspace.visit(.section(item))
-          }
+          workspace.select(item)
         } label: {
-          Image(systemName: item.icon)
-            .symbolVariant(selected ? .fill : .none)
-            .font(.system(size: 20, weight: selected ? .semibold : .medium))
-            .foregroundStyle(
-              selected ? palette.accent : Color.primary.opacity(hover == item ? 1 : 0.62)
-            )
-            .frame(width: palette.theme == .material ? 58 : 44, height: 42)
-            .background(
-              selectionColor(selected, hovered: hover == item),
-              in: RoundedRectangle(cornerRadius: palette.theme.radius, style: .continuous)
-            )
-            .contentShape(Rectangle())
+          Group {
+            if item == .account, let avatar = workspace.account.profile?.avatar {
+              Artwork(url: avatar, size: 28, round: true)
+            } else {
+              Image(systemName: item.icon)
+            }
+          }
+          .symbolVariant(selected ? .fill : .none)
+          .font(.system(size: 20, weight: selected ? .semibold : .medium))
+          .foregroundStyle(
+            selected ? palette.accent : Color.primary.opacity(hover == item ? 1 : 0.62)
+          )
+          .frame(width: palette.theme == .material ? 58 : 44, height: 42)
+          .background(
+            selectionColor(selected, hovered: hover == item),
+            in: RoundedRectangle(cornerRadius: palette.theme.radius, style: .continuous)
+          )
+          .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.title)

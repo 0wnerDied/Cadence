@@ -60,8 +60,12 @@
 "Sign in to YouTube Music" = "登录 YouTube Music";
 "Account" = "账号";
 "Sign In" = "登录";
+"YouTube Music is signed out. Please sign in again." = "YouTube Music 登录状态已失效，请重新登录。";
+"Signed in" = "已登录";
+"Sign in here to see your YouTube Music playlists." = "在此登录后即可查看 YouTube Music 歌单。";
+"Checking your YouTube Music library…" = "正在检查 YouTube Music 资料库…";
+"Could not load YouTube Music. Try again." = "无法加载 YouTube Music，请重试。";
 "Sign Out" = "退出登录";
 "Remove this Mac’s Cadence web sign-in?" = "清除这台 Mac 上 Cadence 的网页登录状态？";
 "No playlists found" = "没有找到歌单";
-"Connect to view playlists. Playback uses public streams." = "登录后可查看歌单。播放仅使用公开音源。";
 "Could not confirm your library. Check your sign-in and refresh." = "暂时未能读取歌单，请检查登录状态后刷新。";

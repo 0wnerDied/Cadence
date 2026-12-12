@@ -36,7 +36,7 @@ struct CadenceApp: App {
           workspace.ahead.isEmpty)
         Divider()
         ForEach(Array(Destination.allCases.enumerated()), id: \.offset) { offset, item in
-          Button(item.title) { workspace.visit(.section(item)) }
+          Button(item.title) { workspace.select(item) }
             .keyboardShortcut(KeyEquivalent(Character(String(offset + 1))))
         }
         Divider()

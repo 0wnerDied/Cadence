@@ -52,9 +52,7 @@ extension Node {
     let renderer = first("thumbnailRenderer", "thumbnail")
     let image = renderer.first("musicThumbnailRenderer", "croppedSquareThumbnailRenderer")
     for size in image["thumbnail"]["thumbnails"].items.reversed() {
-      if let url = size["url"].httpsURL(domains: [
-        "ytimg.com", "ggpht.com", "googleusercontent.com",
-      ]) {
+      if let url = size["url"].string.flatMap(CollectionLink.artworkURL) {
         return url
       }
     }

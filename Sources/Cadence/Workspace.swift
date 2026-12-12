@@ -64,6 +64,14 @@ enum Panel: String, Identifiable {
     return nil
   }
 
+  func select(_ destination: Destination) {
+    focusSearch = false
+    visit(.section(destination))
+    if destination == .account && !account.connected {
+      account.signIn()
+    }
+  }
+
   func visit(_ next: Route) {
     guard next != route else { return }
     ahead.removeAll()
