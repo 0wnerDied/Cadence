@@ -28,6 +28,21 @@ public actor MusicClient {
     var body: [String: String] = [:]
     var parent: CollectionLink?
     switch request {
+    case .radio(let track):
+      let fields =
+        continuation.map { ["continuation": $0.token] } ?? [
+          "videoId": track.id, "playlistId": "RDAMVM" + track.id,
+        ]
+      let root = try await post("next", fields: fields, visitor: continuation?.visitor)
+      return try WatchNext.radio(root, cursor: continuation)
+    case .related(let track):
+      operation = "browse"
+      if continuation == nil {
+        guard let id = try await tab(for: track, prefix: "MPTR") else {
+          throw MusicError.unavailable(String(localized: "No related music available."))
+        }
+        body["browseId"] = id
+      }
     case .browse(let browse):
       operation = "browse"
       body["browseId"] = browse.id
@@ -73,14 +88,17 @@ public actor MusicClient {
     return result
   }
 
-  public func lyrics(for track: Track) async throws -> String? {
+  private func tab(for track: Track, prefix: String) async throws -> String? {
     let root = try await post("next", fields: ["videoId": track.id])
-    let tabs = root["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"][
-      "watchNextTabbedResultsRenderer"]["tabs"]
+    let tabs = WatchNext.tabs(root)
     let ids = tabs.items.compactMap {
       $0["tabRenderer"]["endpoint"]["browseEndpoint"]["browseId"].string
     }
-    guard let id = ids.first(where: { $0.hasPrefix("MPLY") }) else { return nil }
+    return ids.first(where: { $0.hasPrefix(prefix) })
+  }
+
+  public func lyrics(for track: Track) async throws -> String? {
+    guard let id = try await tab(for: track, prefix: "MPLY") else { return nil }
     let lyrics = try await post("browse", fields: ["browseId": id])
     let sections = lyrics["contents"]["sectionListRenderer"]["contents"]
     return sections.items.compactMap {

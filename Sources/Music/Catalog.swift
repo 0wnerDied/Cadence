@@ -59,7 +59,7 @@ extension Node {
     return nil
   }
 
-  fileprivate var endpoint: Browse? {
+  var endpoint: Browse? {
     self["navigationEndpoint"].browse
   }
 

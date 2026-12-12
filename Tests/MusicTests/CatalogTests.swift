@@ -134,3 +134,30 @@ import Testing
       "bbbbbbbbbbb", "aaaaaaaaaaa", "ccccccccccc", "ddddddddddd", "eeeeeeeeeee",
     ])
 }
+
+@Test func radioContinuationRetainsSongLinksAndDropsRepeats() throws {
+  let row = """
+    {"playlistPanelVideoRenderer":{
+      "videoId":"YhiQDARUJ7Y","title":{"runs":[{"text":"甲乙丙丁Strangers"}]},
+      "shortBylineText":{"runs":[{"text":"李佳薇"}]},
+      "longBylineText":{"runs":[
+        {"text":"李佳薇","navigationEndpoint":{"browseEndpoint":{"browseId":"UCartist"}}},
+        {"text":"专辑","navigationEndpoint":{"browseEndpoint":{"browseId":"MPREalbum"}}}]},
+      "lengthText":{"runs":[{"text":"4:08"}]}}}
+    """
+  let data = """
+    {"continuationContents":{"playlistPanelContinuation":{
+      "contents":[\(row),\(row),{"playlistPanelVideoRenderer":{"videoId":"bad"}}],
+      "continuations":[{"nextRadioContinuationData":{"continuation":"batch"}}]}}}
+    """
+  let page = try WatchNext.radio(
+    Node(data: Data(data.utf8)), cursor: Cursor(token: "batch", visitor: nil))
+  guard case .tracks(let tracks) = page.shelves.first?.content else {
+    Issue.record("Missing radio queue")
+    return
+  }
+  #expect(tracks.map(\.duration) == [248])
+  #expect(tracks.first?.artistLink?.browse.id == "UCartist")
+  #expect(tracks.first?.albumLink?.browse.id == "MPREalbum")
+  #expect(page.continuation == nil)
+}

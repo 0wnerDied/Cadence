@@ -22,6 +22,8 @@
 
 艺人页按曲目栏提供的目标和参数打开完整榜单。快捷播放只取榜单，等取到所需数量或到达榜尾才替换队列。「全部歌曲」先读榜单，再沿发行目录逐张读取专辑和单曲，按视频标识保留首次出现的曲目。曲目视图排除专辑下的推荐栏。
 
+歌曲电台读取播放面板及其续页，按视频标识合并相邻批次。相关音乐和歌词分别跟随歌曲页提供的浏览入口，不依赖标签在页面中的顺序。
+
 ## 参考
 
 界面与交互参考 [Metrolist](https://github.com/MetrolistGroup/Metrolist)。目录和媒体请求参考 [InnerTubeX 的客户端定义](https://github.com/MetrolistGroup/innertubex/blob/96a4731632ef132eee52c8bdfd028c2dd62e194a/src/commonMain/kotlin/com/metrolist/innertubex/models/YouTubeClient.kt)。这些非公开接口可能随服务端变化。

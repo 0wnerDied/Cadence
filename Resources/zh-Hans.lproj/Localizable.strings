@@ -38,6 +38,9 @@
 "Playback" = "播放";
 "Playlists" = "歌单";
 "Videos" = "视频";
+"Song Radio" = "歌曲电台";
+"Related Music" = "相关音乐";
+"No related music available." = "暂无相关音乐。";
 "Community Playlists" = "社区歌单";
 "Position" = "播放进度";
 "Connecting…" = "正在连接…";

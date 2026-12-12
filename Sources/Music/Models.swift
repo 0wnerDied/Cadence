@@ -68,6 +68,8 @@ public enum Request: Hashable, Sendable {
   case browse(Browse)
   case collection(CollectionLink)
   case search(String, Filter)
+  case radio(Track)
+  case related(Track)
 
   public static let home = Self.browse(Browse("FEmusic_home"))
   public static let explore = Self.browse(Browse("FEmusic_explore"))

@@ -50,6 +50,12 @@ struct TrackMenu: View {
       }
     }
     Divider()
+    Button("Song Radio", systemImage: "dot.radiowaves.left.and.right") {
+      workspace.visit(.music(.radio(track)))
+    }
+    Button("Related Music", systemImage: "square.stack.3d.up") {
+      workspace.visit(.music(.related(track)))
+    }
     if let artist = track.artistLink {
       Button("Go to Artist", systemImage: "person.crop.circle") { workspace.show(artist) }
     }

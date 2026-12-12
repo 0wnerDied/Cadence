@@ -98,7 +98,8 @@ struct CatalogView: View {
 
   private func expanded(_ index: Int) -> Bool {
     switch request {
-    case .search: true
+    case .search, .radio: true
+    case .related: false
     case .collection(let link):
       !link.isArtist && index == 0 && (!link.browse.id.hasPrefix("FE") || page?.shelves.count == 1)
     case .browse: false
@@ -107,6 +108,23 @@ struct CatalogView: View {
 
   @ViewBuilder private var heading: some View {
     switch request {
+    case .radio(let track), .related(let track):
+      HStack(spacing: 18) {
+        Artwork(url: track.artwork, size: 112)
+        VStack(alignment: .leading, spacing: 7) {
+          Label(
+            request == .radio(track) ? "Song Radio" : "Related Music",
+            systemImage: request == .radio(track)
+              ? "dot.radiowaves.left.and.right" : "square.stack.3d.up"
+          )
+          .font(.headline).foregroundStyle(palette.accent)
+          Text(verbatim: track.title).font(.largeTitle.bold()).lineLimit(1)
+          Text(verbatim: track.artist).foregroundStyle(.secondary).lineLimit(1)
+          if case .radio = request, case .tracks(let tracks) = page?.shelves.first?.content {
+            PlayActions(tracks: tracks)
+          }
+        }
+      }
     case .browse(let target):
       VStack(alignment: .leading, spacing: 16) {
         if request == .explore || page?.moods.isEmpty == true {
@@ -182,7 +200,13 @@ struct CatalogView: View {
         for shelf in more.shelves {
           if expanded(0), !updated.shelves.isEmpty {
             switch (updated.shelves[0].content, shelf.content) {
-            case (.tracks(let a), .tracks(let b)): updated.shelves[0].content = .tracks(a + b)
+            case (.tracks(let a), .tracks(let b)):
+              if case .radio = request {
+                var seen = Set(a.map(\.id))
+                updated.shelves[0].content = .tracks(a + b.filter { seen.insert($0.id).inserted })
+              } else {
+                updated.shelves[0].content = .tracks(a + b)
+              }
             case (.collections(let a), .collections(let b)):
               updated.shelves[0].content = .collections(a + b)
             default: updated.shelves.append(shelf)
