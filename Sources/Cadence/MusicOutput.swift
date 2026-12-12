@@ -22,7 +22,9 @@ import WebKit
     guard upcoming?.id != track?.id else { return }
     upcoming?.page.close()
     upcoming = nil
-    guard account.connected, let track, let url = track.shareURL else { return }
+    guard account.connected || account.refreshing, let track, let url = track.shareURL else {
+      return
+    }
     let next = MusicPage(url: url, store: account.store, forPlayback: true)
     upcoming = (track.id, next)
     next.openSuspended()
@@ -47,12 +49,17 @@ import WebKit
   ) {
     self.volume = volume
     receive = notify
+    // Overlap the selected page with restoration. Media stays suspended
+    // until both the account and the exact player document are ready.
+    if !account.connected && account.refreshing { prepare(track) }
     account.requireSignIn { [weak self] result in
       guard let self else { return }
       switch result {
       case .failure(let error):
+        prepare(nil)
         notify(error is CancellationError ? .cancelled : .failed(error))
-      case .success:
+      case .success(let purpose):
+        if purpose == .signIn { prepare(nil) }
         guard let url = track.shareURL else { return notify(.failed(MusicError.invalidResponse)) }
         notify(.connecting)
         let page = takePage(for: track.id, url: url)

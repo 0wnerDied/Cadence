@@ -12,7 +12,8 @@ import WebKit
   private(set) var signingOut = false
   private var browser: LoginBrowser?
   @ObservationIgnored var disconnected: (() -> Void)?
-  @ObservationIgnored private var pending: ((Result<Void, Error>) -> Void)?
+  typealias Ready = (Result<LoginBrowser.Purpose?, Error>) -> Void
+  @ObservationIgnored private var pending: Ready?
   var login: LoginBrowser? { browser?.purpose == .signIn ? browser : nil }
   var connected: Bool { profile != nil }
   var refreshing: Bool { browser?.purpose == .restore }
@@ -30,9 +31,9 @@ import WebKit
   func signIn() { start(.signIn) }
   func refresh() { start(.restore) }
 
-  func requireSignIn(_ ready: @escaping (Result<Void, Error>) -> Void) {
+  func requireSignIn(_ ready: @escaping Ready) {
     guard !signingOut else { return ready(.failure(CancellationError())) }
-    if connected { return ready(.success(())) }
+    if connected { return ready(.success(nil)) }
     pending = ready
     if browser == nil { start(canSignOut ? .restore : .signIn) }
   }
@@ -70,7 +71,7 @@ import WebKit
       }
       let callback = pending
       pending = nil
-      callback?(result.map { _ in () }.mapError { $0 as Error })
+      callback?(result.map { _ in purpose }.mapError { $0 as Error })
     }
   }
 
