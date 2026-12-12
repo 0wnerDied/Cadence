@@ -78,11 +78,7 @@ struct ShelfView: View, Equatable {
                   ForEach((group * rows)..<min(tracks.count, (group + 1) * rows), id: \.self) {
                     offset in
                     TrackRow(track: tracks[offset], compact: true) {
-                      if player.current?.id == tracks[offset].id {
-                        player.toggle()
-                      } else {
-                        player.play(tracks, at: offset)
-                      }
+                      player.activate(tracks, at: offset)
                     }
                   }
                 }

@@ -83,9 +83,14 @@ struct TrackRow: View {
           Artwork(url: track.artwork, size: size)
             .overlay {
               if hovered || current {
-                RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.36))
-                Image(systemName: current && player.active ? "pause.fill" : "play.fill")
-                  .foregroundStyle(.white)
+                RoundedRectangle(cornerRadius: min(palette.theme.radius, size * 0.19))
+                  .fill(.black.opacity(0.4))
+                if current && player.phase.waiting && !hovered {
+                  ProgressView().controlSize(.small).colorScheme(.dark)
+                } else {
+                  Image(systemName: current && player.active ? "pause.fill" : "play.fill")
+                    .foregroundStyle(.white)
+                }
               }
             }
           VStack(alignment: .leading, spacing: 4) {
@@ -108,6 +113,7 @@ struct TrackRow: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+      .help(current && player.active ? "Pause" : "Play")
       if !compact { Heart(track: track) }
       Menu {
         TrackMenu(track: track)
@@ -129,7 +135,9 @@ struct TrackRow: View {
     .padding(.horizontal, 7)
     .frame(height: size + 12)
     .background(
-      hovered ? Color.primary.opacity(0.055) : .clear, in: RoundedRectangle(cornerRadius: 10)
+      current
+        ? palette.accent.opacity(hovered ? 0.12 : 0.07)
+        : (hovered ? Color.primary.opacity(0.055) : .clear), in: RoundedRectangle(cornerRadius: 10)
     )
     .onHover { hovered = $0 }
     .contextMenu { TrackMenu(track: track) }
@@ -144,13 +152,7 @@ struct TrackList: View {
     LazyVStack(spacing: 1) {
       ForEach(tracks.indices, id: \.self) { offset in
         TrackRow(track: tracks[offset]) {
-          if player.current?.id == tracks[offset].id && player.queue == tracks
-            && player.index == offset
-          {
-            player.toggle()
-          } else {
-            player.play(tracks, at: offset)
-          }
+          player.activate(tracks, at: offset)
         }
         if offset != tracks.indices.last {
           Divider().padding(.leading, 64)

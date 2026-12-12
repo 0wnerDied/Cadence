@@ -25,7 +25,15 @@ struct PlayerBar: View {
           if let current = player.current {
             VStack(alignment: .leading, spacing: 5) {
               Text(verbatim: current.title).font(.system(size: 14, weight: .semibold))
-              Text(verbatim: current.artist).font(.callout).foregroundStyle(.secondary)
+              if player.phase.waiting {
+                HStack(spacing: 6) {
+                  ProgressView().controlSize(.mini)
+                  Text(player.phase == .resolving ? "Connecting…" : "Buffering…")
+                    .font(.callout).foregroundStyle(.secondary)
+                }
+              } else {
+                Text(verbatim: current.artist).font(.callout).foregroundStyle(.secondary)
+              }
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -49,16 +57,13 @@ struct PlayerBar: View {
                 RoundedRectangle(
                   cornerRadius: palette.theme == .material ? 13 : 20, style: .continuous
                 ).fill(palette.theme == .spotify ? Color.primary : palette.accent)
-                if player.phase == .loading {
-                  ProgressView().controlSize(.small).colorScheme(.dark)
-                } else {
-                  Image(systemName: player.active ? "pause.fill" : "play.fill")
-                    .foregroundStyle(palette.theme == .spotify ? palette.base : palette.onAccent)
-                    .font(.system(size: 17, weight: .bold))
-                    .offset(x: player.active ? 0 : 1)
-                }
+                Image(systemName: player.active ? "pause.fill" : "play.fill")
+                  .foregroundStyle(palette.theme == .spotify ? palette.base : palette.onAccent)
+                  .font(.system(size: 17, weight: .bold))
+                  .offset(x: player.active ? 0 : 1)
               }.frame(width: 38, height: 38)
             }.accessibilityLabel(player.active ? "Pause" : "Play")
+              .help(player.active ? "Pause" : "Play")
             Button("Next", systemImage: "forward.fill") { player.next() }
               .font(.system(size: 18))
               .disabled(!player.canAdvance)
@@ -130,7 +135,7 @@ private struct ProgressControl: View {
           }
         }
       )
-      .disabled(timeline.duration <= 0)
+      .disabled(!player.canSeek)
       .controlSize(.small)
       .accessibilityLabel("Position")
       Text(timeString(Int(timeline.duration)))
