@@ -1,5 +1,29 @@
+# Local instructions
+AGENTS.md
+
+# macOS
 .DS_Store
+._*
+
+# Swift Package Manager and Xcode
 .build/
 .swiftpm/
-dist/
+DerivedData/
 xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+
+# Local builds and packaged apps
+/build/
+/dist/
+*.app/
+
+# Local configuration and signing files
+.env
+.env.*
+!.env.example
+*.p12
+*.mobileprovision
+*.provisionprofile
