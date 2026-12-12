@@ -7,7 +7,9 @@ import WebKit
   private let defaults: UserDefaults
   private static let restoreKey = "restoreMusicLibrary"
 
-  private(set) var profile: LibrarySnapshot?
+  private(set) var profile: LibrarySnapshot? {
+    willSet { profile?.avatarLoad?.cancel() }
+  }
   private(set) var error: LoginFailure?
   private(set) var signingOut = false
   private var browser: LoginBrowser?
@@ -145,7 +147,8 @@ struct AccountView: View {
     VStack(spacing: 20) {
       if account.canSignOut {
         HStack(spacing: 12) {
-          if let avatar = account.profile?.avatar { Artwork(url: avatar, size: 46, round: true) }
+          Artwork(url: account.profile?.avatar, size: 52, kind: .avatar)
+            .id(account.profile.map(ObjectIdentifier.init))
           VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: "YouTube Music").font(.largeTitle.bold())
             if account.connected {

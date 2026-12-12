@@ -16,7 +16,7 @@ struct CollectionHeader<Actions: View>: View {
       : AnyLayout(HStackLayout(spacing: 22))
     layout {
       if let image = artwork ?? link.artwork {
-        Artwork(url: image, size: 168, round: link.isArtist)
+        Artwork(url: image, size: 168, kind: link.isArtist ? .artist : .cover)
       }
       VStack(alignment: .leading, spacing: 10) {
         Text(verbatim: link.title).font(.largeTitle.bold()).lineLimit(2)
@@ -42,7 +42,7 @@ struct CollectionTile: View {
       workspace.show(link)
     } label: {
       VStack(alignment: link.isArtist ? .center : .leading, spacing: 0) {
-        Artwork(url: link.artwork, size: size, round: link.isArtist)
+        Artwork(url: link.artwork, size: size, kind: link.isArtist ? .artist : .cover)
           .opacity(hover ? 0.82 : 1)
           .padding(.bottom, 11)
         Text(verbatim: link.title).font(

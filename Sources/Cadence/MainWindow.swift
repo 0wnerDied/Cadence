@@ -138,8 +138,8 @@ private struct NavigationRail: View {
           workspace.select(item)
         } label: {
           Group {
-            if item == .account, let avatar = workspace.account.profile?.avatar {
-              Artwork(url: avatar, size: 28, round: true)
+            if item == .account, let profile = workspace.account.profile {
+              Artwork(url: profile.avatar, size: 30, kind: .avatar).id(ObjectIdentifier(profile))
             } else {
               Image(systemName: item.icon)
             }

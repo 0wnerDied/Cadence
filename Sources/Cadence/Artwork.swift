@@ -100,14 +100,17 @@ private struct Cover: Hashable, Sendable {
 }
 
 struct Artwork: View {
+  enum Kind { case cover, artist, avatar }
+
   @Environment(\.palette) private var palette
   let url: URL?
   let size: CGFloat
-  var round = false
+  var kind = Kind.cover
   var showNote = true
   @State private var loaded: (Cover, CGImage)?
 
   var body: some View {
+    let round = kind != .cover
     let cover = url.map { Cover(url: $0, pixels: size <= 60 ? 128 : size > 260 ? 1024 : 512) }
     let cached = cover.flatMap { key in
       loaded?.0 == key ? loaded?.1 : CoverCache.shared.cached(key)
@@ -119,20 +122,27 @@ struct Artwork: View {
         Color.secondary.opacity(0.09)
           .task(id: cover) {
             guard let cover, !Task.isCancelled else { return }
-            if let image = await CoverCache.shared.image(at: cover), !Task.isCancelled {
+            var image = await CoverCache.shared.image(at: cover)
+            if image == nil, kind == .avatar, !Task.isCancelled {
+              try? await Task.sleep(for: .seconds(1))
+              image = await CoverCache.shared.image(at: cover)
+            }
+            if let image, !Task.isCancelled {
               loaded = (cover, image)
             }
           }
         if showNote {
-          Image(systemName: "music.note").font(.system(size: size * 0.33)).foregroundStyle(
-            .tertiary)
+          Image(systemName: round ? "person.fill" : "music.note")
+            .font(.system(size: size * (round ? 0.5 : 0.33)))
+            .foregroundStyle(.secondary)
         }
       }
     }
     .frame(width: size, height: size)
     .clipShape(
       RoundedRectangle(
-        cornerRadius: round ? size / 2 : min(palette.theme.radius, size * 0.19), style: .continuous)
+        cornerRadius: round ? size / 2 : min(palette.theme.radius, size * 0.19),
+        style: round ? .circular : .continuous)
     )
     .accessibilityHidden(true)
   }

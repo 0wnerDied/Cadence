@@ -96,8 +96,32 @@ enum LoginFailure: LocalizedError {
 
   private func finish(_ result: Result<LibrarySnapshot, LoginFailure>) {
     let callback = completion
-    stop()
+    if case .success(let snapshot) = result, snapshot.avatar == nil {
+      completion = nil
+      view.navigationDelegate = nil
+      waitForAvatar(snapshot)
+    } else {
+      stop()
+    }
     callback?(result)
+  }
+
+  // Keep the same page alive briefly without delaying playback or library access.
+  private func waitForAvatar(_ snapshot: LibrarySnapshot) {
+    snapshot.avatarLoad = Task { [weak snapshot, view] in
+      defer { view.stopLoading() }
+      let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+      while ContinuousClock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, snapshot != nil, view.url?.host() == Self.musicHost,
+          let source = try? await view.callAsyncJavaScript(
+            LibrarySnapshot.readAvatar, arguments: [:], in: nil, contentWorld: .defaultClient)
+            as? String, !Task.isCancelled
+        else { return }
+        snapshot?.updateAvatar(source)
+        if snapshot?.avatar != nil { return }
+      }
+    }
   }
 
   func webView(
@@ -166,7 +190,7 @@ enum LoginFailure: LocalizedError {
   }
 
   private func readLibrary() async {
-    var verified: LibrarySnapshot?
+    var empty = false
     var guest = false
     do {
       let deadline = ContinuousClock.now.advanced(by: .seconds(35))
@@ -176,24 +200,24 @@ enum LoginFailure: LocalizedError {
         let result = try await view.callAsyncJavaScript(
           LibrarySnapshot.read, arguments: [:], in: nil, contentWorld: .defaultClient)
         try Task.checkCancellation()
-        if let page = result as? [String: Any] {
-          let signedOut = page["signedOut"] as? Bool == true
-          if signedOut && guest && !loading {
-            self.signedOut()
-            return
-          }
-          guest = signedOut
-          if let snapshot = LibrarySnapshot(page) {
-            if !snapshot.playlists.isEmpty || (verified != nil && page["empty"] as? Bool == true) {
-              finish(.success(snapshot))
-              return
-            }
-            verified = snapshot
-          }
+        let page = result as? [String: Any] ?? [:]
+        let signedOut = page["signedOut"] as? Bool == true
+        if signedOut && guest && !loading {
+          self.signedOut()
+          return
         }
+        guest = signedOut
+        let showsEmpty = page["empty"] as? Bool == true
+        if let snapshot = LibrarySnapshot(page),
+          !snapshot.playlists.isEmpty || (empty && showsEmpty)
+        {
+          finish(.success(snapshot))
+          return
+        }
+        empty = showsEmpty
         try await Task.sleep(for: .milliseconds(200))
       }
-      if let verified { finish(.success(verified)) } else { finish(.failure(.unconfirmed)) }
+      finish(.failure(.unconfirmed))
     } catch {
       if !Task.isCancelled { finish(.failure(.unconfirmed)) }
     }

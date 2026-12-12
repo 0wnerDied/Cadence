@@ -78,7 +78,7 @@ struct SearchArtist: View {
       workspace.show(artist)
     } label: {
       HStack(spacing: 16) {
-        Artwork(url: artist.artwork ?? photo, size: 78, round: true)
+        Artwork(url: artist.artwork ?? photo, size: 78, kind: .artist)
         VStack(alignment: .leading, spacing: 4) {
           Text("Artist").font(.callout).foregroundStyle(.secondary)
           HStack(spacing: 6) {
