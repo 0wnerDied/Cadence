@@ -177,3 +177,44 @@ import Testing
   #expect(CollectionLink.artworkURL(root + "/watch?v=YhiQDARUJ7Y") == nil)
   #expect(CollectionLink.artworkURL("https://cdn.music.youtube.com/image/mixart") == nil)
 }
+
+@Test @MainActor func migratesLocalFavoritesAndHistoryIndependently() throws {
+  let suite = "CadenceTests-" + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let saved = Data(
+    """
+    {"likes":[{"id":"YhiQDARUJ7Y","title":"甲乙丙丁","artist":"李佳薇"}],
+     "history":[{"id":"yKNxeF4KMsY","title":"Yellow","artist":"Coldplay"}]}
+    """.utf8)
+  defaults.set(saved, forKey: "listeningLibrary")
+  let library = Library(defaults: defaults)
+  let favorite = try #require(library.likes.first)
+  let played = try #require(library.history.first)
+  #expect(favorite.title == "甲乙丙丁")
+  #expect(played.title == "Yellow")
+  #expect(library.likes(favorite))
+  library.heard(favorite)
+  library.toggle(played)
+  let restored = Library(defaults: defaults)
+  #expect(restored.history == [favorite, played])
+  #expect(restored.likes == [played, favorite])
+  restored.toggle(favorite)
+  restored.clearHistory()
+  let cleared = Library(defaults: defaults)
+  #expect(cleared.history.isEmpty)
+  #expect(cleared.likes == [played])
+  #expect(!cleared.likes(favorite))
+}
+
+@Test @MainActor func preservesUnreadableLibraryDuringMigration() throws {
+  let suite = "CadenceTests-" + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let truncated = Data(#"{"likes":["#.utf8)
+  defaults.set(truncated, forKey: "listeningLibrary")
+  let library = Library(defaults: defaults)
+  library.clearHistory()
+  #expect(library.storageError != nil)
+  #expect(defaults.data(forKey: "listeningLibrary") == truncated)
+}

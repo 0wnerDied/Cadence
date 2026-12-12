@@ -3,56 +3,99 @@ import Music
 import Observation
 
 @MainActor @Observable public final class Library {
-  private struct Contents: Codable {
-    var likes: [Track] = []
-    var history: [Track] = []
+  private struct Legacy: Decodable {
+    let likes: [Track]
+    let history: [Track]
   }
 
-  private let key = "listeningLibrary"
   private let playbackKey = "lastPlayback"
+  private let likesKey = "likedTracks"
+  private let historyKey = "listeningHistory"
   private let defaults: UserDefaults
-  private var contents = Contents()
   private var canSave = true
   public private(set) var storageError: String?
-  public var likes: [Track] { contents.likes }
-  public var history: [Track] { contents.history }
+  public private(set) var history: [Track] = []
+
+  // Keep the large index out of startup and history-only updates.
+  @MainActor @Observable fileprivate final class Favorites {
+    var tracks: [Track]
+    var ids: Set<String>
+    init(_ tracks: [Track]) {
+      self.tracks = tracks
+      ids = Set(tracks.lazy.map(\.id))
+    }
+  }
+
+  @ObservationIgnored private lazy var favorites = Favorites(read(likesKey))
+  public var likes: [Track] { favorites.tracks }
 
   public init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
-    guard let data = defaults.data(forKey: key) else { return }
+    let legacy = "listeningLibrary"
+    guard let data = defaults.data(forKey: legacy) else {
+      history = read(historyKey)
+      return
+    }
     do {
-      contents = try JSONDecoder().decode(Contents.self, from: data)
+      let saved = try JSONDecoder().decode(Legacy.self, from: data)
+      // Complete both encodings before replacing the combined record.
+      let likesData = try JSONEncoder().encode(saved.likes)
+      let historyData = try JSONEncoder().encode(saved.history)
+      defaults.set(likesData, forKey: likesKey)
+      defaults.set(historyData, forKey: historyKey)
+      defaults.removeObject(forKey: legacy)
+      history = saved.history
+      favorites = Favorites(saved.likes)
     } catch {
       canSave = false
       storageError = error.localizedDescription
     }
   }
 
-  public func likes(_ track: Track) -> Bool { likes.contains { $0.id == track.id } }
+  public func likes(_ track: Track) -> Bool { favorites.ids.contains(track.id) }
 
   public func toggle(_ track: Track) {
-    var updated = contents
-    if likes(track) {
-      updated.likes.removeAll { $0.id == track.id }
-    } else {
-      updated.likes.insert(track, at: 0)
-    }
-    save(updated)
+    var updated = likes
+    let remove = likes(track)
+    if remove { updated.removeAll { $0.id == track.id } } else { updated.insert(track, at: 0) }
+    guard save(updated, key: likesKey) else { return }
+    favorites.tracks = updated
+    if remove { favorites.ids.remove(track.id) } else { favorites.ids.insert(track.id) }
   }
 
   func heard(_ track: Track) {
     guard history.first?.id != track.id else { return }
-    var updated = contents
-    updated.history.removeAll { $0.id == track.id }
-    updated.history.insert(track, at: 0)
-    updated.history = Array(updated.history.prefix(150))
-    save(updated)
+    var updated = history
+    updated.removeAll { $0.id == track.id }
+    updated.insert(track, at: 0)
+    if updated.count > 150 { updated.removeSubrange(150...) }
+    if save(updated, key: historyKey) { history = updated }
   }
 
   public func clearHistory() {
-    var updated = contents
-    updated.history.removeAll()
-    save(updated)
+    if save([], key: historyKey) { history = [] }
+  }
+
+  private func read(_ key: String) -> [Track] {
+    guard let data = defaults.data(forKey: key) else { return [] }
+    do {
+      return try JSONDecoder().decode([Track].self, from: data)
+    } catch {
+      canSave = false
+      storageError = error.localizedDescription
+      return []
+    }
+  }
+
+  private func save(_ tracks: [Track], key: String) -> Bool {
+    guard canSave else { return false }
+    do {
+      defaults.set(try JSONEncoder().encode(tracks), forKey: key)
+      return true
+    } catch {
+      storageError = error.localizedDescription
+      return false
+    }
   }
 
   func lastPlayback() -> PlaybackSnapshot? {
@@ -74,18 +117,6 @@ import Observation
     }
     do {
       defaults.set(try JSONEncoder().encode(snapshot), forKey: playbackKey)
-    } catch {
-      storageError = error.localizedDescription
-    }
-  }
-
-  private func save(_ updated: Contents) {
-    guard canSave else { return }
-    do {
-      let data = try JSONEncoder().encode(updated)
-      defaults.set(data, forKey: key)
-      contents = updated
-      storageError = nil
     } catch {
       storageError = error.localizedDescription
     }
