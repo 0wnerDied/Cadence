@@ -1,0 +1,110 @@
+import Foundation
+
+public struct Browse: Hashable, Codable, Sendable {
+  public let id: String
+  public let params: String?
+
+  public init(_ id: String, params: String? = nil) {
+    self.id = id
+    self.params = params
+  }
+}
+
+public struct CollectionLink: Hashable, Codable, Sendable {
+  public let browse: Browse
+  public let title: String
+  public let subtitle: String
+  public let artwork: URL?
+  public var isArtist: Bool { browse.id.hasPrefix("UC") }
+}
+
+public struct Track: Identifiable, Hashable, Codable, Sendable {
+  public let id: String
+  public let title: String
+  public let artist: String
+  public let album: String?
+  public let artwork: URL?
+  public let duration: Int?
+  public let artistLink: CollectionLink?
+  public let albumLink: CollectionLink?
+
+  public var shareURL: URL? {
+    var url = URLComponents(string: "https://music.youtube.com/watch")
+    url?.queryItems = [URLQueryItem(name: "v", value: id)]
+    return url?.url
+  }
+}
+
+public enum Filter: CaseIterable, Sendable {
+  case songs, albums, artists, playlists
+
+  var params: String {
+    switch self {
+    case .songs: "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
+    case .albums: "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"
+    case .artists: "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D"
+    case .playlists: "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU%3D"
+    }
+  }
+}
+
+public enum Request: Hashable, Sendable {
+  case browse(Browse)
+  case collection(CollectionLink)
+  case search(String, Filter)
+
+  public static let home = Self.browse(Browse("FEmusic_home"))
+  public static let explore = Self.browse(Browse("FEmusic_explore"))
+}
+
+public struct Shelf: Sendable {
+  public enum Content: Sendable {
+    case tracks([Track])
+    case collections([CollectionLink])
+  }
+
+  public let title: String
+  public var content: Content
+}
+
+public struct Cursor: Sendable {
+  let token: String
+  let visitor: String?
+}
+
+public struct Page: Sendable {
+  public let moods: [CollectionLink]
+  public var shelves: [Shelf]
+  public let continuation: Cursor?
+  public let artwork: URL?
+  public let subtitle: String?
+}
+
+public struct Stream: Sendable {
+  public let url: URL
+  public let userAgent: String
+  public let duration: Int?
+}
+
+public enum MusicError: LocalizedError {
+  case http(Int)
+  case invalidResponse
+  case unavailable(String?)
+  case noStream
+  case tooLarge
+
+  public var errorDescription: String? {
+    switch self {
+    case .http(let status):
+      String(localized: "YouTube returned HTTP \(status).")
+    case .invalidResponse:
+      String(localized: "YouTube Music returned an unreadable response.")
+    case .unavailable(let reason):
+      reason ?? String(localized: "This track is unavailable.")
+    case .noStream:
+      String(localized: "YouTube did not offer a compatible audio stream.")
+    case .tooLarge:
+      String(localized: "The response exceeded the size limit.")
+    }
+  }
+}
