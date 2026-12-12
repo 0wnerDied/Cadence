@@ -9,6 +9,8 @@ extension Filter {
     case .albums: "Albums"
     case .artists: "Artists"
     case .playlists: "Playlists"
+    case .videos: "Videos"
+    case .community: "Community Playlists"
     }
   }
 }
@@ -97,7 +99,8 @@ struct CatalogView: View {
   private func expanded(_ index: Int) -> Bool {
     switch request {
     case .search: true
-    case .collection(let link): !link.isArtist && index == 0
+    case .collection(let link):
+      !link.isArtist && index == 0 && (!link.browse.id.hasPrefix("FE") || page?.shelves.count == 1)
     case .browse: false
     }
   }
@@ -142,16 +145,18 @@ struct CatalogView: View {
     case .search(let query, let filter):
       VStack(alignment: .leading, spacing: 15) {
         Text(verbatim: query).lineLimit(1).font(.largeTitle.bold())
-        Picker(
-          "Search",
-          selection: Binding(
-            get: { filter },
-            set: {
-              workspace.route = .music(.search(query, $0))
-            })
-        ) {
-          ForEach(Filter.allCases, id: \.self) { f in Text(f.title).tag(f) }
-        }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        ScrollView(.horizontal) {
+          Picker(
+            "Search",
+            selection: Binding(
+              get: { filter },
+              set: {
+                workspace.route = .music(.search(query, $0))
+              })
+          ) {
+            ForEach(Filter.allCases, id: \.self) { f in Text(f.title).tag(f) }
+          }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        }.scrollIndicators(.never)
       }
     case .collection(let link):
       CollectionHeader(link: link, artwork: page?.artwork, subtitle: page?.subtitle) {

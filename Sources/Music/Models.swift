@@ -50,7 +50,7 @@ public struct Track: Identifiable, Hashable, Codable, Sendable {
 }
 
 public enum Filter: CaseIterable, Sendable {
-  case songs, albums, artists, playlists
+  case songs, albums, artists, playlists, videos, community
 
   var params: String {
     switch self {
@@ -58,6 +58,8 @@ public enum Filter: CaseIterable, Sendable {
     case .albums: "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"
     case .artists: "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D"
     case .playlists: "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU%3D"
+    case .videos: "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"
+    case .community: "EgeKAQQoAEABagoQCRAKEAUQAxAE"
     }
   }
 }
@@ -75,6 +77,7 @@ public struct Shelf: Sendable {
   public enum Content: Sendable {
     case tracks([Track])
     case collections([CollectionLink])
+    case navigation([CollectionLink])
   }
 
   public let title: String

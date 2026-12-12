@@ -70,6 +70,7 @@ struct ShelfView: View, Equatable {
     switch shelf.content {
     case .tracks: max(1, Int((width + 14) / 316))
     case .collections: max(1, Int((width + 16) / 210))
+    case .navigation: max(1, Int(width / 180))
     }
   }
 
@@ -83,6 +84,7 @@ struct ShelfView: View, Equatable {
     case (.collections(let a), .collections(let b)):
       return (lhs.full ? lhs.width == rhs.width : lhs.visibleColumns == rhs.visibleColumns)
         && a == b
+    case (.navigation(let a), .navigation(let b)): return a == b
     default: return false
     }
   }
@@ -98,6 +100,30 @@ struct ShelfView: View, Equatable {
 
   var body: some View {
     switch shelf.content {
+    case .navigation(let links):
+      VStack(alignment: .leading, spacing: 12) {
+        if !shelf.title.isEmpty { header(count: 0, visible: 0) }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 10)], spacing: 10) {
+          ForEach(links, id: \.browse) { link in
+            Button {
+              workspace.show(link)
+            } label: {
+              HStack(spacing: 8) {
+                Text(verbatim: link.title).font(.headline).lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(
+                  .secondary)
+              }
+              .padding(.horizontal, 14).frame(height: 44)
+              .background(
+                Color.primary.opacity(0.055),
+                in: RoundedRectangle(cornerRadius: palette.theme.radius)
+              )
+              .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+          }
+        }
+      }
     case .tracks(let tracks):
       if full {
         TrackList(tracks: tracks)

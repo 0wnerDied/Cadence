@@ -48,6 +48,31 @@ public actor MusicClient {
     return try Catalog.page(root, parent: parent, cursor: continuation)
   }
 
+  public func suggestions(for input: String) async throws -> [String] {
+    let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !input.isEmpty, input.utf8.count <= 512 else { return [] }
+    let root = try await post("music/get_search_suggestions", fields: ["input": input])
+    var result: [String] = []
+    for section in root["contents"].items {
+      let shelves = section["sectionListRenderer"]["contents"].items
+      for shelf in shelves.isEmpty ? [section] : shelves {
+        for row in shelf.first("musicShelfRenderer", "searchSuggestionsSectionRenderer")["contents"]
+          .items
+        {
+          let item = row["searchSuggestionRenderer"]
+          guard
+            let text = item["navigationEndpoint"]["searchEndpoint"]["query"].string
+              ?? item["suggestion"].text,
+            text.utf8.count <= 512, !result.contains(text)
+          else { continue }
+          result.append(text)
+          if result.count == 7 { return result }
+        }
+      }
+    }
+    return result
+  }
+
   public func lyrics(for track: Track) async throws -> String? {
     let root = try await post("next", fields: ["videoId": track.id])
     let tabs = root["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"][

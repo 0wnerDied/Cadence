@@ -188,7 +188,7 @@ enum Panel: String, Identifiable {
   func page(for request: Request) async throws -> Page {
     if let saved = cached[request] { return saved }
     var page = try await player.client.load(request)
-    if case .browse = request,
+    if case .browse = request, request != .explore,
       let covers = page.shelves.firstIndex(where: {
         if case .collections(let links) = $0.content { return links.count >= 3 }
         return false

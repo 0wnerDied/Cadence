@@ -99,7 +99,8 @@ enum Catalog {
     let body = root["contents"].first(
       "twoColumnBrowseResultsRenderer", "singleColumnBrowseResultsRenderer",
       "tabbedSearchResultsRenderer")
-    let primary = body["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]
+    let tab = body["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]
+    let primary = tab.exists ? tab : root["contents"]["sectionListRenderer"]
     let secondary = body["secondaryContents"]["sectionListRenderer"]
     let header = primary["contents"][0]["musicResponsiveHeaderRenderer"]
     let artist = root["header"].first("musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer")
@@ -136,14 +137,22 @@ enum Catalog {
       {
         continue
       }
-      let title = heading.text ?? shelf["title"].text ?? ""
+      let title =
+        heading.text ?? shelf["title"].text ?? shelf["header"]["gridHeaderRenderer"]["title"].text
+        ?? ""
       let target =
         shelf["bottomEndpoint"].browse ?? shelf["title"]["runs"][0].endpoint
         ?? heading["runs"][0].endpoint ?? banner["moreContentButton"]["buttonRenderer"].endpoint
       if sections.count == 1 { token = shelf.cursor ?? token }
       var tracks: [Track] = []
       var links: [CollectionLink] = []
+      var navigation: [CollectionLink] = []
       for item in shelf.first("contents", "continuationItems", "items").items {
+        let button = item["musicNavigationButtonRenderer"]
+        if let browse = button["clickCommand"].browse, let name = button["buttonText"].text {
+          navigation.append(CollectionLink(browse: browse, title: name, subtitle: "", artwork: nil))
+          continue
+        }
         if let next = item["continuationItemRenderer"]["continuationEndpoint"][
           "continuationCommand"]["token"].string
         {
@@ -156,6 +165,10 @@ enum Catalog {
         } else if let link = row.link {
           links.append(link)
         }
+      }
+      if !navigation.isEmpty {
+        shelves.append(
+          Shelf(title: title, content: .navigation(navigation), more: target, songList: false))
       }
       if !tracks.isEmpty {
         shelves.append(
