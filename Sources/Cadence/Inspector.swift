@@ -17,9 +17,14 @@ struct Inspector: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         if let stage {
-          HStack(spacing: 4) {
-            tab(.queue, selected: stage)
-            tab(.lyrics, selected: stage)
+          NavigationTabs(
+            title: "Now Playing",
+            selection: Binding(get: { stage }, set: { workspace.nowPlaying = $0 }),
+            options: [.queue, .lyrics]
+          ) { item in
+            Label(
+              item == .queue ? "Queue" : "Lyrics",
+              systemImage: item == .queue ? "list.bullet" : "quote.bubble")
           }
         } else {
           Text(showingLyrics ? "Lyrics" : "Queue").font(.title2.bold())
@@ -29,14 +34,14 @@ struct Inspector: View {
           Text(verbatim: String(player.queue.count))
             .monospacedDigit().foregroundStyle(.secondary)
           Button("Clear Queue", systemImage: "trash") { clearing = true }
-            .buttonStyle(.plain).labelStyle(.iconOnly).help("Clear Queue")
+            .iconButton().help("Clear Queue")
             .confirmationDialog("Stop playback and clear the queue?", isPresented: $clearing) {
               Button("Clear Queue", role: .destructive) { player.clearQueue() }
             }
         }
         if stage == nil {
-          Button("Close", systemImage: "xmark.circle.fill") { workspace.panel = nil }
-            .buttonStyle(.plain).labelStyle(.iconOnly).foregroundStyle(.secondary)
+          Button("Close", systemImage: "xmark") { workspace.panel = nil }
+            .iconButton().help("Close")
         }
       }.padding(.horizontal, stage == nil ? 16 : 20).padding(.vertical, stage == nil ? 16 : 17)
       Divider().padding(.horizontal, stage == nil ? 0 : 18)
@@ -49,7 +54,7 @@ struct Inspector: View {
                 ProgressView().controlSize(.small)
               } else if let failed {
                 Text(verbatim: failed).foregroundStyle(.secondary)
-                Button("Retry") { lyricRequest = UUID() }
+                Button("Retry") { lyricRequest = UUID() }.actionButton()
               } else if let lyrics {
                 Text(verbatim: lyrics).textSelection(.enabled)
                   .font(
@@ -100,22 +105,5 @@ struct Inspector: View {
       }
       Spacer(minLength: 0)
     }
-  }
-
-  private func tab(_ item: Panel, selected: Panel) -> some View {
-    Button {
-      workspace.nowPlaying = item
-    } label: {
-      Label(
-        item == .queue ? "Queue" : "Lyrics",
-        systemImage: item == .queue ? "list.bullet" : "quote.bubble"
-      )
-      .font(.system(size: 14, weight: .semibold))
-      .padding(.horizontal, 12).frame(height: 32)
-      .foregroundStyle(selected == item ? Color.primary : .secondary)
-      .background(Color.primary.opacity(selected == item ? 0.075 : 0), in: Capsule())
-      .contentShape(Capsule())
-    }
-    .buttonStyle(.plain).accessibilityAddTraits(selected == item ? .isSelected : [])
   }
 }

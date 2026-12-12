@@ -15,7 +15,7 @@ struct PlaybackButtons: View {
   }
 
   var body: some View {
-    HStack(spacing: large ? 22 : 12) {
+    HStack(spacing: large ? 20 : 10) {
       Button("Shuffle", systemImage: "shuffle") { player.shuffle.toggle() }
         .foregroundStyle(player.shuffle ? palette.accent : .secondary)
         .help(player.shuffle ? "Turn Off Shuffle" : "Shuffle")
@@ -26,11 +26,9 @@ struct PlaybackButtons: View {
         player.toggle()
       } label: {
         ZStack {
-          RoundedRectangle(
-            cornerRadius: palette.theme == .material ? (large ? 17 : 13) : 25, style: .continuous
-          ).fill(palette.theme == .spotify ? Color.primary : palette.accent)
+          Circle().fill(palette.accent)
           Image(systemName: player.active ? "pause.fill" : "play.fill")
-            .foregroundStyle(palette.theme == .spotify ? palette.base : palette.onAccent)
+            .foregroundStyle(palette.onAccent)
             .font(.system(size: large ? 21 : 17, weight: .bold))
             .offset(x: player.active ? 0 : 1)
         }.frame(width: large ? 50 : 38, height: large ? 50 : 38)
@@ -53,6 +51,8 @@ struct PlaybackButtons: View {
     }.font(.system(size: large ? 17 : 15, weight: .medium))
       .buttonStyle(TransportStyle())
       .labelStyle(.iconOnly)
+      .padding(.horizontal, large ? 16 : 10).padding(.vertical, 3)
+      .controlGlass()
   }
 }
 
@@ -90,10 +90,10 @@ struct TransportStyle: ButtonStyle {
     var body: some View {
       configuration.label
         .frame(width: 32, height: 32)
-        .contentShape(Rectangle())
+        .contentShape(Circle())
         .background(
           Color.primary.opacity(configuration.isPressed ? 0.14 : hovering && enabled ? 0.07 : 0),
-          in: RoundedRectangle(cornerRadius: 8)
+          in: Circle()
         )
         .opacity(enabled ? 1 : 0.4)
         .onHover { hovering = $0 }

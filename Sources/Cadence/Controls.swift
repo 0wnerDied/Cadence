@@ -1,10 +1,10 @@
 import SwiftUI
 
-struct NavigationTabs<Value: Hashable>: View {
+struct NavigationTabs<Value: Hashable, Content: View>: View {
   let title: LocalizedStringKey
   @Binding var selection: Value
   let options: [Value]
-  let label: (Value) -> Text
+  let label: (Value) -> Content
 
   @Namespace private var highlight
   @FocusState private var focused: Value?
@@ -14,10 +14,18 @@ struct NavigationTabs<Value: Hashable>: View {
   var body: some View {
     ViewThatFits(in: .horizontal) {
       bar.fixedSize()
-      Picker(title, selection: $selection) {
-        ForEach(options, id: \.self) { value in label(value).tag(value) }
+      Menu {
+        Picker(title, selection: $selection) {
+          ForEach(options, id: \.self) { value in label(value).tag(value) }
+        }.pickerStyle(.inline)
+      } label: {
+        HStack(spacing: 8) {
+          label(selection)
+          Image(systemName: "chevron.down").imageScale(.small)
+        }.padding(.horizontal, 12).frame(height: 32)
       }
-      .labelsHidden().pickerStyle(.menu).controlSize(.large).tint(nil).fixedSize()
+      .menuStyle(.borderlessButton).menuIndicator(.hidden)
+      .tint(.primary).fixedSize().controlGlass().accessibilityLabel(title)
     }
   }
 
@@ -65,44 +73,56 @@ struct NavigationTabs<Value: Hashable>: View {
       return .handled
     }
 
-    #if compiler(>=6.2)
-      if #available(macOS 26, *) {
-        row.glassEffect(.regular, in: .capsule)
-      } else {
-        row.background(.regularMaterial, in: Capsule())
-      }
-    #else
-      row.background(.regularMaterial, in: Capsule())
-    #endif
+    row.controlGlass()
   }
 }
 
 extension View {
-  func actionButton(prominent: Bool = false) -> some View {
-    actionStyle(prominent: prominent).buttonBorderShape(.capsule).controlSize(.large)
+  func controlGlass(tint: Color? = nil, interactive: Bool = false) -> some View {
+    controlGlass(in: Capsule(), tint: tint, interactive: interactive)
   }
 
-  @ViewBuilder private func actionStyle(prominent: Bool) -> some View {
+  @ViewBuilder func controlGlass<S: Shape>(
+    in shape: S, tint: Color? = nil, interactive: Bool = false
+  ) -> some View {
     #if compiler(>=6.2)
       if #available(macOS 26, *) {
-        if prominent {
-          buttonStyle(.glassProminent)
-        } else {
-          buttonStyle(.glass).tint(nil)
-        }
+        glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
       } else {
-        borderedAction(prominent: prominent)
+        background(.regularMaterial, in: shape).background(tint ?? .clear, in: shape)
       }
     #else
-      borderedAction(prominent: prominent)
+      background(.regularMaterial, in: shape).background(tint ?? .clear, in: shape)
     #endif
   }
 
-  @ViewBuilder private func borderedAction(prominent: Bool) -> some View {
-    if prominent {
-      buttonStyle(.borderedProminent)
-    } else {
-      buttonStyle(.bordered)
-    }
+  func actionButton(prominent: Bool = false) -> some View {
+    buttonStyle(GlassAction(prominent: prominent, iconOnly: false))
+  }
+
+  func iconButton(prominent: Bool = false) -> some View {
+    labelStyle(.iconOnly).buttonStyle(GlassAction(prominent: prominent, iconOnly: true))
+  }
+}
+
+private struct GlassAction: ButtonStyle {
+  @Environment(\.palette) private var palette
+  @Environment(\.appearsActive) private var active
+  @Environment(\.isEnabled) private var enabled
+  let prominent: Bool
+  let iconOnly: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.body.weight(.medium)).lineLimit(1)
+      .foregroundStyle(prominent && active && enabled ? palette.onAccent : Color.primary)
+      .padding(.horizontal, iconOnly ? 0 : 15)
+      .frame(minWidth: 32, minHeight: 32)
+      .contentShape(Capsule())
+      .controlGlass(
+        tint: prominent && active && enabled ? palette.accent : nil, interactive: enabled
+      )
+      .contentShape(.focusEffect, Capsule())
+      .opacity(enabled ? (configuration.isPressed ? 0.76 : 1) : 0.45)
   }
 }

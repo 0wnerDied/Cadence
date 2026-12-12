@@ -54,9 +54,10 @@ struct PlaylistEditMenu: View {
       Divider()
       Button("Delete Playlist…", systemImage: "trash", role: .destructive) { deleting = true }
     } label: {
-      Label("Edit Playlist", systemImage: "ellipsis.circle")
+      Label("Edit Playlist", systemImage: "ellipsis")
     }
     .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    .frame(width: 32, height: 32).controlGlass()
     .help("Edit Playlist")
     .disabled(workspace.editor.busy || workspace.account.refreshing)
     .sheet(isPresented: $renaming) { PlaylistNameForm(link: link) }
@@ -95,17 +96,18 @@ private struct PlaylistNameForm: View {
       )
       .font(.title3.weight(.semibold))
       TextField("Playlist name", text: $name)
-        .textFieldStyle(.roundedBorder).controlSize(.large)
+        .textFieldStyle(.plain).padding(.horizontal, 14).frame(height: 36).controlGlass()
       if duplicate {
         Text("A playlist with this name already exists.").foregroundStyle(.secondary)
       }
       HStack {
         Spacer()
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Cancel") { dismiss() }.actionButton().keyboardShortcut(.cancelAction)
         Button(link == nil ? "Create" : "Save") {
           dismiss()
           workspace.editor.perform(link.map { .rename($0, title) } ?? .create(title), in: workspace)
         }
+        .actionButton(prominent: true)
         .keyboardShortcut(.defaultAction)
         .disabled(
           title.isEmpty || title == link?.title || title.count > 150 || duplicate
@@ -140,8 +142,7 @@ struct AccountEditPresentation: ViewModifier {
             }
           }
           .font(.callout.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10)
-          .background(.regularMaterial, in: Capsule())
-          .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+          .controlGlass()
           .padding(.bottom, 98).allowsHitTesting(false)
         }
       }
@@ -184,7 +185,8 @@ private struct SavePlaylistPicker: View {
         Text("Rename playlists with identical names before saving.").foregroundStyle(.secondary)
       }
       Button("Cancel") { workspace.editor.select(nil) }
-        .keyboardShortcut(.cancelAction).frame(maxWidth: .infinity, alignment: .trailing)
+        .actionButton().keyboardShortcut(.cancelAction).frame(
+          maxWidth: .infinity, alignment: .trailing)
     }
     .padding(22).frame(width: 390)
   }

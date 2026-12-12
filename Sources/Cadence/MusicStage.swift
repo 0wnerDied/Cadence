@@ -100,10 +100,11 @@ struct MusicStage: View {
     HStack(spacing: 8) {
       Button("Collapse Player", systemImage: "chevron.down") { workspace.collapsePlayer() }
         .keyboardShortcut(.cancelAction)
-        .labelStyle(.iconOnly).buttonStyle(TransportStyle())
+        .iconButton()
         .font(.system(size: 16, weight: .semibold)).help("Collapse Player")
       Spacer()
       VolumeControl().font(.system(size: 15, weight: .medium))
+        .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 2).controlGlass()
     }
     .padding(.leading, 88).padding(.trailing, 28)
     .frame(height: 54)
@@ -121,7 +122,7 @@ struct MusicStage: View {
         if let notice = workspace.playback.notice {
           PlaybackNotice(notice: notice)
         } else if case .failed(let message) = player.phase {
-          Button("Retry") { player.toggle() }.help(message).buttonStyle(.link)
+          Button("Retry") { player.toggle() }.help(message).actionButton()
         } else if player.phase.waiting || player.phase == .signingIn {
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
@@ -137,15 +138,18 @@ struct MusicStage: View {
       }
       .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
       .help("\(track.title)\n\(track.artist)")
-      Heart(track: track).font(.system(size: 19, weight: .medium))
-      Menu {
-        TrackMenu(track: track)
-      } label: {
-        Image(systemName: "ellipsis").frame(width: 24, height: 32).contentShape(Rectangle())
+      HStack(spacing: 8) {
+        Heart(track: track).font(.system(size: 16, weight: .medium))
+        Menu {
+          TrackMenu(track: track)
+        } label: {
+          Image(systemName: "ellipsis").frame(width: 24, height: 32).contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .font(.system(size: 17, weight: .bold)).foregroundStyle(.primary)
+        .accessibilityLabel("More")
       }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-      .font(.system(size: 17, weight: .bold)).foregroundStyle(.primary)
-      .accessibilityLabel("More")
+      .padding(.horizontal, 10).padding(.vertical, 2).controlGlass()
     }
     .frame(height: 56)
     .contextMenu { TrackMenu(track: track) }

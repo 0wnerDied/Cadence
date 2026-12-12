@@ -61,7 +61,7 @@ struct LibraryFeedView: View {
           case .failed(let message):
             VStack(spacing: 12) {
               Text(verbatim: message).foregroundStyle(.secondary)
-              Button("Retry") { workspace.refresh() }
+              Button("Retry") { workspace.refresh() }.actionButton()
             }
             .frame(maxWidth: .infinity).padding(.vertical, 32)
           }

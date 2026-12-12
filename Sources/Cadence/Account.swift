@@ -159,8 +159,8 @@ struct AccountView: View {
           .fixedSize()
           Spacer(minLength: 0)
           ViewThatFits(in: .horizontal) {
-            accountActions
-            accountActions.labelStyle(.iconOnly)
+            accountActions.actionButton()
+            accountActions.iconButton()
           }
           .confirmationDialog("Remove this Mac’s Cadence web sign-in?", isPresented: $confirm) {
             Button("Sign Out", role: .destructive) { account.signOut() }
@@ -225,7 +225,6 @@ struct AccountView: View {
       Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right") { confirm = true }
         .help("Sign Out")
     }
-    .actionButton()
     .fixedSize()
   }
 }
@@ -243,9 +242,9 @@ struct LoginSheet: View {
         if browser.showingForm {
           if browser.loading { ProgressView().controlSize(.small) }
           Button("Refresh", systemImage: "arrow.clockwise") { browser.view.reload() }
-            .labelStyle(.iconOnly)
+            .iconButton().help("Refresh")
         }
-        Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Close") { dismiss() }.actionButton().keyboardShortcut(.cancelAction)
       }.padding(14)
       Divider()
       ZStack {

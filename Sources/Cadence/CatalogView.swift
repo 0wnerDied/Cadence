@@ -54,9 +54,9 @@ struct CatalogView: View {
               Text(verbatim: error).foregroundStyle(.secondary).multilineTextAlignment(.center)
               Button("Retry") {
                 if page?.continuation != nil { more() } else { workspace.refresh() }
-              }
+              }.actionButton()
               if case .collection(let link) = request, let url = link.playlistURL {
-                Button("Open in YouTube Music") { workspace.openMusic(url) }
+                Button("Open in YouTube Music") { workspace.openMusic(url) }.actionButton()
               }
             }
             .frame(maxWidth: .infinity)
@@ -135,7 +135,7 @@ struct CatalogView: View {
         }
         if let page, !page.moods.isEmpty {
           ScrollView(.horizontal) {
-            HStack(spacing: 8) {
+            LazyHStack(spacing: 8) {
               ForEach(page.moods.indices, id: \.self) { i in
                 let mood = page.moods[i]
                 let selected = target == mood.browse
@@ -146,19 +146,13 @@ struct CatalogView: View {
                     if selected { Image(systemName: "xmark").font(.caption2) }
                     Text(verbatim: mood.title).lineLimit(1)
                   }
-                  .font(.system(size: 13, weight: .medium))
-                  .padding(.horizontal, 15).frame(height: 32)
-                  .background(
-                    selected ? palette.accent : Color.primary.opacity(0.065),
-                    in: RoundedRectangle(
-                      cornerRadius: palette.theme == .material ? 11 : 16, style: .continuous)
-                  )
-                  .foregroundStyle(selected ? palette.onAccent : .primary)
                 }
-                .buttonStyle(.plain)
+                .actionButton(prominent: selected)
+                .accessibilityAddTraits(selected ? .isSelected : [])
               }
             }
           }
+          .frame(height: 40)
           .scrollIndicators(.never, axes: .horizontal)
         }
       }

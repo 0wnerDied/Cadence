@@ -4,7 +4,6 @@ import SwiftUI
 
 struct ArtistActions: View {
   @Environment(Workspace.self) private var workspace
-  @Environment(\.palette) private var palette
   let artist: CollectionLink
 
   var body: some View {
@@ -33,12 +32,10 @@ struct ArtistActions: View {
           Text("All Songs")
           Image(systemName: "chevron.right").imageScale(.small)
         }
-        .font(.system(size: 13, weight: .semibold))
-        .padding(.horizontal, 6).frame(height: 32).contentShape(Rectangle())
       }
-      .foregroundStyle(palette.accent)
+      .actionButton()
     }
-    .buttonStyle(.plain).fixedSize()
+    .fixedSize()
   }
 }
 
@@ -113,7 +110,7 @@ struct ArtistSongList: View {
         if let error {
           VStack(spacing: 10) {
             Text(verbatim: error).foregroundStyle(.secondary)
-            Button("Retry") { batch += 1 }
+            Button("Retry") { batch += 1 }.actionButton()
           }.frame(maxWidth: .infinity)
         } else if loading {
           ProgressView().controlSize(.small).frame(maxWidth: .infinity)

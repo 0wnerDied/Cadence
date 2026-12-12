@@ -149,14 +149,18 @@ private struct NavigationRail: View {
           .foregroundStyle(
             selected ? palette.accent : Color.primary.opacity(hover == item ? 1 : 0.62)
           )
-          .frame(width: palette.theme == .material ? 58 : 44, height: 42)
-          .background(
-            selectionColor(selected, hovered: hover == item),
-            in: RoundedRectangle(cornerRadius: palette.theme.radius, style: .continuous)
-          )
-          .contentShape(Rectangle())
+          .frame(width: 44, height: 44)
+          .background {
+            if selected {
+              Color.clear.controlGlass(tint: palette.accent.opacity(0.12))
+            } else if hover == item {
+              Circle().fill(.primary.opacity(0.07))
+            }
+          }
+          .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .contentShape(.focusEffect, Circle())
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .help(
@@ -168,13 +172,6 @@ private struct NavigationRail: View {
     .padding(.bottom, 12)
     .padding(.top, 13)
     .frame(width: palette.theme.railWidth)
-  }
-
-  private func selectionColor(_ selected: Bool, hovered: Bool) -> Color {
-    if selected && palette.theme != .spotify {
-      return palette.accent.opacity(palette.theme == .material ? 0.2 : 0.12)
-    }
-    return Color.primary.opacity(hovered ? 0.07 : 0)
   }
 }
 
@@ -188,16 +185,20 @@ private struct Header: View {
   var body: some View {
     @Bindable var workspace = workspace
     HStack(spacing: 16) {
-      HStack(spacing: 14) {
-        Button("Back", systemImage: "chevron.left") { workspace.back() }
-          .disabled(workspace.path.isEmpty)
-          .help("Back")
-        Button("Forward", systemImage: "chevron.right") { workspace.forward() }
-          .disabled(workspace.ahead.isEmpty)
-          .help("Forward")
+      HStack(spacing: 10) {
+        HStack(spacing: 0) {
+          Button("Back", systemImage: "chevron.left") { workspace.back() }
+            .disabled(workspace.path.isEmpty)
+            .help("Back")
+          Button("Forward", systemImage: "chevron.right") { workspace.forward() }
+            .disabled(workspace.ahead.isEmpty)
+            .help("Forward")
+        }
+        .buttonStyle(TransportStyle())
+        .padding(2).controlGlass()
         Text(verbatim: "Cadence")
           .font(.system(size: 19, weight: .bold, design: .rounded)).tracking(-0.5)
-          .padding(.leading, 4).fixedSize()
+          .fixedSize()
       }
       .padding(.leading, 94)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -232,12 +233,12 @@ private struct Header: View {
       .foregroundStyle(.secondary)
       .padding(.horizontal, 14)
       .font(.body)
-      .frame(width: 350, height: 34)
-      .background(Color.primary.opacity(0.065), in: Capsule())
+      .frame(width: 350, height: 36)
+      .controlGlass()
       .overlay(Capsule().stroke(focused ? palette.accent.opacity(0.7) : .clear, lineWidth: 1.5))
-      HStack(spacing: 14) {
+      HStack(spacing: 8) {
         Button("Refresh", systemImage: "arrow.clockwise") { workspace.refresh() }
-          .frame(width: 28, height: 32)
+          .buttonStyle(TransportStyle())
           .disabled(!workspace.canRefresh)
           .help("Refresh")
         Divider().frame(height: 16)
@@ -245,7 +246,8 @@ private struct Header: View {
           .fixedSize()
           .frame(width: 30, height: 32)
       }
-      .fixedSize()
+      .padding(.horizontal, 7).padding(.vertical, 2)
+      .controlGlass().fixedSize()
       .padding(.trailing, 20)
       .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -281,8 +283,7 @@ private struct Header: View {
           }
         }
         .padding(6).frame(width: 350).fixedSize(horizontal: false, vertical: true)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 15))
-        .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
+        .controlGlass(in: RoundedRectangle(cornerRadius: 18))
         .offset(y: 54)
       }
     }

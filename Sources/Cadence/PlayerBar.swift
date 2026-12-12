@@ -73,6 +73,8 @@ struct PlayerBar: View {
         }
         .font(.system(size: 15, weight: .medium))
         .buttonStyle(TransportStyle())
+        .padding(.leading, 4).padding(.trailing, 12).padding(.vertical, 2)
+        .controlGlass()
         .frame(minWidth: 226, maxWidth: .infinity, alignment: .trailing)
       }
       .padding(.horizontal, 24)

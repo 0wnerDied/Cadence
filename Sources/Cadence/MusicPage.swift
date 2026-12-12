@@ -158,8 +158,8 @@ struct MusicSheet: View {
         Spacer()
         if page.state == .loading { ProgressView().controlSize(.small) }
         Button("Refresh", systemImage: "arrow.clockwise") { page.reload() }
-          .labelStyle(.iconOnly).help("Refresh")
-        Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+          .iconButton().help("Refresh")
+        Button("Close") { dismiss() }.actionButton().keyboardShortcut(.cancelAction)
       }.padding(12)
       Divider()
       if page.state == .signIn || page.state == .failed {
@@ -171,7 +171,7 @@ struct MusicSheet: View {
               ? "Use the account tab to sign in, then reopen this page."
               : "Could not load YouTube Music. Try again.")
         } actions: {
-          if page.state == .failed { Button("Retry") { page.reload() } }
+          if page.state == .failed { Button("Retry") { page.reload() }.actionButton() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
@@ -202,7 +202,7 @@ struct MusicSiteOverlay: View {
         Spacer()
         if workspace.playback.showingSite {
           Button("Close") { workspace.playback.showingSite = false }
-            .keyboardShortcut(.cancelAction)
+            .actionButton().keyboardShortcut(.cancelAction)
         }
       }
       .frame(height: 54)

@@ -287,7 +287,7 @@ private struct LocalTracks: View {
             Spacer()
             if !favorites {
               Button("Clear History", systemImage: "trash") { confirm = true }
-                .labelStyle(.iconOnly)
+                .iconButton().help("Clear History")
                 .confirmationDialog("Clear listening history on this Mac?", isPresented: $confirm) {
                   Button("Clear History", role: .destructive) { player.library.clearHistory() }
                 }

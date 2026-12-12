@@ -114,13 +114,8 @@ struct ShelfView: View, Equatable {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(
                   .secondary)
               }
-              .padding(.horizontal, 14).frame(height: 44)
-              .background(
-                Color.primary.opacity(0.055),
-                in: RoundedRectangle(cornerRadius: palette.theme.radius)
-              )
-              .contentShape(Rectangle())
-            }.buttonStyle(.plain)
+              .frame(height: 38)
+            }.actionButton()
           }
         }
       }
@@ -196,7 +191,7 @@ struct ShelfView: View, Equatable {
     return HStack(spacing: 10) {
       Text(verbatim: shelf.title).font(palette.theme.title).lineLimit(1)
       if !tracks.isEmpty {
-        Button("Play", systemImage: "play.circle.fill") {
+        Button("Play", systemImage: "play.fill") {
           if case .music(.collection(let artist)) = workspace.route, artist.isArtist,
             shelf.songList
           {
@@ -205,8 +200,7 @@ struct ShelfView: View, Equatable {
             player.play(tracks)
           }
         }
-        .buttonStyle(.plain).font(.title2).foregroundStyle(palette.accent)
-        .labelStyle(.iconOnly)
+        .iconButton(prominent: true).help("Play")
       }
       Spacer()
       if let target = shelf.destination {
@@ -217,21 +211,20 @@ struct ShelfView: View, Equatable {
             Text("See All")
             Image(systemName: "chevron.right").imageScale(.small)
           }
-          .foregroundStyle(palette.accent)
-        }.buttonStyle(.plain)
+        }.actionButton()
       }
       if count > visible {
-        HStack(spacing: 5) {
+        HStack(spacing: 0) {
           Button("Previous Page", systemImage: "chevron.left") {
             withAnimation { position = max(0, index - visible) }
-          }.disabled(index <= 0)
+          }.disabled(index <= 0).help("Previous Page")
           Button("Next Page", systemImage: "chevron.right") {
             withAnimation { position = min(count - visible, index + visible) }
-          }.disabled(index >= count - visible)
+          }.disabled(index >= count - visible).help("Next Page")
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .buttonStyle(TransportStyle())
+        .controlGlass()
         .font(.body.weight(.semibold))
       }
     }
