@@ -3,6 +3,7 @@ import Playback
 import SwiftUI
 
 struct PlayerBar: View {
+  @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
   @Environment(Player.self) private var player
   @State private var priorVolume: Double = 1
@@ -16,7 +17,7 @@ struct PlayerBar: View {
           Text(verbatim: message).lineLimit(2).textSelection(.enabled)
           Spacer()
           Button("Retry") { player.toggle() }
-        }.padding(.horizontal, 20).padding(.top, 10)
+        }.padding(.horizontal, 24).padding(.top, 10)
       }
       HStack(spacing: 18) {
         HStack(spacing: 12) {
@@ -38,19 +39,22 @@ struct PlayerBar: View {
         VStack(spacing: 4) {
           HStack(spacing: 22) {
             Button("Shuffle", systemImage: "shuffle") { player.shuffle.toggle() }
-              .foregroundStyle(player.shuffle ? Color.cadence : .secondary)
+              .foregroundStyle(player.shuffle ? palette.accent : .secondary)
             Button("Previous", systemImage: "backward.fill") { player.previous() }
               .font(.system(size: 18))
             Button {
               player.toggle()
             } label: {
               ZStack {
-                Circle().fill(Color.cadence.gradient)
+                RoundedRectangle(
+                  cornerRadius: palette.theme == .material ? 13 : 20, style: .continuous
+                ).fill(palette.theme == .spotify ? Color.primary : palette.accent)
                 if player.phase == .loading {
                   ProgressView().controlSize(.small).colorScheme(.dark)
                 } else {
                   Image(systemName: player.active ? "pause.fill" : "play.fill")
-                    .foregroundStyle(.white).font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(palette.theme == .spotify ? palette.base : palette.onAccent)
+                    .font(.system(size: 17, weight: .bold))
                     .offset(x: player.active ? 0 : 1)
                 }
               }.frame(width: 38, height: 38)
@@ -65,7 +69,7 @@ struct PlayerBar: View {
               case .track: player.loop = .off
               }
             }
-            .foregroundStyle(player.loop == .off ? Color.secondary : .cadence)
+            .foregroundStyle(player.loop == .off ? Color.secondary : palette.accent)
           }.font(.system(size: 15, weight: .medium))
           ProgressControl()
         }
@@ -73,9 +77,9 @@ struct PlayerBar: View {
         .disabled(player.current == nil)
         HStack(spacing: 14) {
           Button("Lyrics", systemImage: "quote.bubble") { workspace.toggle(.lyrics) }
-            .foregroundStyle(workspace.panel == .lyrics ? Color.cadence : .primary)
+            .foregroundStyle(workspace.panel == .lyrics ? palette.accent : .primary)
           Button("Queue", systemImage: "list.bullet") { workspace.toggle(.queue) }
-            .foregroundStyle(workspace.panel == .queue ? Color.cadence : .primary)
+            .foregroundStyle(workspace.panel == .queue ? palette.accent : .primary)
           Divider().frame(height: 20)
           HStack(spacing: 5) {
             Button(
@@ -95,11 +99,11 @@ struct PlayerBar: View {
         .font(.system(size: 15, weight: .medium))
         .frame(minWidth: 210, maxWidth: .infinity, alignment: .trailing)
       }
-      .padding(.horizontal, 20)
-      .frame(height: 88)
+      .padding(.horizontal, 24)
+      .frame(height: palette.theme == .material ? 92 : 84)
       .buttonStyle(.plain).labelStyle(.iconOnly)
     }
-    .background(Color(nsColor: .windowBackgroundColor))
+    .background(palette.base)
   }
 }
 

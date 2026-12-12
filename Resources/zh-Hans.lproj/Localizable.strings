@@ -50,3 +50,10 @@
 "The response exceeded the size limit." = "返回的内容超出了大小限制。";
 "Previous Page" = "上一页";
 "Next Page" = "下一页";
+"Appearance" = "外观";
+"Theme" = "主题";
+"System" = "跟随系统";
+"Light" = "浅色";
+"Dark" = "深色";
+"Forward" = "前进";
+"Navigate" = "导航";

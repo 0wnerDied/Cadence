@@ -16,9 +16,9 @@ enum Destination: CaseIterable, Hashable {
 
   var icon: String {
     switch self {
-    case .home: "house.fill"
-    case .explore: "safari.fill"
-    case .favorites: "heart.fill"
+    case .home: "house"
+    case .explore: "safari"
+    case .favorites: "heart"
     case .history: "clock.arrow.circlepath"
     }
   }
@@ -47,6 +47,7 @@ enum Panel: String, Identifiable {
   let player = Player(client: MusicClient(), library: Library())
   var route: Route = .section(.home)
   var path: [Route] = []
+  var ahead: [Route] = []
   var search = ""
   var focusSearch = false
   var panel: Panel?
@@ -62,6 +63,7 @@ enum Panel: String, Identifiable {
 
   func visit(_ next: Route) {
     guard next != route else { return }
+    ahead.removeAll()
     path.append(route)
     if path.count > 40 { path.removeFirst() }
     route = next
@@ -70,7 +72,15 @@ enum Panel: String, Identifiable {
 
   func back() {
     guard let prior = path.popLast() else { return }
+    ahead.append(route)
     route = prior
+    syncSearch()
+  }
+
+  func forward() {
+    guard let next = ahead.popLast() else { return }
+    path.append(route)
+    route = next
     syncSearch()
   }
 
@@ -100,7 +110,16 @@ enum Panel: String, Identifiable {
 
   func page(for request: Request) async throws -> Page {
     if let saved = cached[request] { return saved }
-    let page = try await player.client.load(request)
+    var page = try await player.client.load(request)
+    if case .browse = request,
+      let covers = page.shelves.firstIndex(where: {
+        if case .collections(let links) = $0.content { return links.count >= 3 }
+        return false
+      }), covers != 0
+    {
+      let shelf = page.shelves.remove(at: covers)
+      page.shelves.insert(shelf, at: 0)
+    }
     try Task.checkCancellation()
     remember(page, for: request)
     return page

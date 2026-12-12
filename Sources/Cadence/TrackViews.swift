@@ -11,6 +11,7 @@ func timeString(_ seconds: Int) -> String {
 }
 
 struct Heart: View {
+  @Environment(\.palette) private var palette
   @Environment(Player.self) private var player
   let track: Track
 
@@ -20,7 +21,7 @@ struct Heart: View {
       player.library.toggle(track)
     } label: {
       Image(systemName: liked ? "heart.fill" : "heart")
-        .foregroundStyle(liked ? Color.cadence : Color.secondary)
+        .foregroundStyle(liked ? palette.accent : Color.secondary)
         .frame(width: 22, height: 26)
     }
     .buttonStyle(.plain)
@@ -65,6 +66,7 @@ struct TrackMenu: View {
 }
 
 struct TrackRow: View {
+  @Environment(\.palette) private var palette
   @Environment(Player.self) private var player
   let track: Track
   var compact = false
@@ -74,7 +76,7 @@ struct TrackRow: View {
 
   var body: some View {
     let current = queueIndex.map { $0 == player.index } ?? (player.current?.id == track.id)
-    let size: CGFloat = compact ? 44 : 46
+    let size: CGFloat = compact ? 48 : 46
     HStack(spacing: 6) {
       Button(action: action) {
         HStack(spacing: 11) {
@@ -88,7 +90,7 @@ struct TrackRow: View {
             }
           VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: track.title).font(.system(size: 14, weight: .medium))
-              .foregroundStyle(current ? Color.cadence : Color.primary)
+              .foregroundStyle(current ? palette.accent : Color.primary)
             Text(verbatim: track.artist).font(.system(size: 12)).foregroundStyle(.secondary)
           }
           .lineLimit(1)
@@ -121,6 +123,7 @@ struct TrackRow: View {
       .menuStyle(.borderlessButton)
       .fixedSize()
       .foregroundStyle(.secondary)
+      .opacity(hovered || !compact ? 1 : 0.45)
       .accessibilityLabel("More")
     }
     .padding(.horizontal, 7)

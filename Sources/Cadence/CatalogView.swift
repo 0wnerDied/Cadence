@@ -14,6 +14,7 @@ extension Filter {
 }
 
 struct CatalogView: View {
+  @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
   let request: Request
   @State private var page: Page?
@@ -26,7 +27,7 @@ struct CatalogView: View {
     GeometryReader { geo in
       let width = max(1, geo.size.width - 56)
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 26) {
+        LazyVStack(alignment: .leading, spacing: palette.theme == .spotify ? 21 : 27) {
           heading
           if let page {
             if page.shelves.isEmpty {
@@ -59,7 +60,7 @@ struct CatalogView: View {
         }
         .frame(width: width, alignment: .leading)
         .padding(.horizontal, 28)
-        .padding(.top, 18)
+        .padding(.top, 24)
         .padding(.bottom, 32)
       }
     }
@@ -92,8 +93,10 @@ struct CatalogView: View {
     switch request {
     case .browse(let target):
       VStack(alignment: .leading, spacing: 16) {
-        Text(request == .explore ? "Explore" : "Home")
-          .font(.system(size: 32, weight: .bold))
+        if request == .explore || page?.moods.isEmpty == true {
+          Text(request == .explore ? "Explore" : "Home")
+            .font(.system(size: 29, weight: .bold))
+        }
         if let page, !page.moods.isEmpty {
           ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -109,8 +112,12 @@ struct CatalogView: View {
                   }
                   .font(.system(size: 13, weight: .medium))
                   .padding(.horizontal, 15).frame(height: 32)
-                  .background(selected ? Color.cadence : Color.primary.opacity(0.06), in: Capsule())
-                  .foregroundStyle(selected ? Color.white : .primary)
+                  .background(
+                    selected ? palette.accent : Color.primary.opacity(0.065),
+                    in: RoundedRectangle(
+                      cornerRadius: palette.theme == .material ? 11 : 16, style: .continuous)
+                  )
+                  .foregroundStyle(selected ? palette.onAccent : .primary)
                 }
                 .buttonStyle(.plain)
               }
@@ -136,7 +143,7 @@ struct CatalogView: View {
     case .collection(let link):
       HStack(spacing: 22) {
         if page?.artwork != nil || link.artwork != nil {
-          Artwork(url: page?.artwork ?? link.artwork, size: 145, round: link.isArtist)
+          Artwork(url: page?.artwork ?? link.artwork, size: 168, round: link.isArtist)
         }
         VStack(alignment: .leading, spacing: 10) {
           Text(verbatim: link.title).font(.largeTitle.bold()).lineLimit(2)

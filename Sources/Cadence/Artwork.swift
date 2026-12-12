@@ -48,6 +48,7 @@ private actor CoverCache {
 }
 
 struct Artwork: View {
+  @Environment(\.palette) private var palette
   let url: URL?
   let size: CGFloat
   var round = false
@@ -64,7 +65,8 @@ struct Artwork: View {
     }
     .frame(width: size, height: size)
     .clipShape(
-      RoundedRectangle(cornerRadius: round ? size / 2 : min(14, size * 0.17), style: .continuous)
+      RoundedRectangle(
+        cornerRadius: round ? size / 2 : min(palette.theme.radius, size * 0.19), style: .continuous)
     )
     .accessibilityHidden(true)
     .task(id: url) {

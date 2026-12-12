@@ -1,0 +1,173 @@
+import Music
+import Playback
+import SwiftUI
+
+struct MainWindow: View {
+  @Environment(Workspace.self) private var workspace
+  @Environment(Player.self) private var player
+  @Environment(\.colorScheme) private var mode
+  @AppStorage("theme") private var theme = Theme.apple
+
+  var body: some View {
+    let palette = Palette(theme: theme, mode: mode)
+    VStack(spacing: 0) {
+      Header()
+      HStack(spacing: 0) {
+        NavigationRail()
+        Group {
+          switch workspace.route {
+          case .section(.favorites): LocalTracks(favorites: true)
+          case .section(.history): LocalTracks(favorites: false)
+          default:
+            if let request = workspace.route.request { CatalogView(request: request).id(request) }
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.backdrop)
+        .background(palette.surface)
+        .clipShape(
+          RoundedRectangle(cornerRadius: theme == .apple ? 15 : theme.radius, style: .continuous))
+        if workspace.panel != nil {
+          Inspector()
+            .frame(width: 280)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: theme.radius))
+            .padding(.leading, 10)
+        }
+      }
+      .padding(.trailing, 12)
+      if let message = player.library.storageError {
+        Text(verbatim: message).font(.caption).foregroundStyle(.secondary)
+      }
+      PlayerBar()
+    }
+    .background(palette.base)
+    .environment(\.palette, palette)
+    .tint(palette.accent)
+    .ignoresSafeArea(.container, edges: .top)
+  }
+}
+
+private struct NavigationRail: View {
+  @Environment(Workspace.self) private var workspace
+  @Environment(\.palette) private var palette
+  @State private var hover: Destination?
+
+  var body: some View {
+    VStack(spacing: 12) {
+      ForEach(Destination.allCases, id: \.self) { item in
+        let selected = workspace.selection == item
+        if item == .favorites {
+          Divider().frame(width: 25).padding(.vertical, 6)
+        }
+        Button {
+          workspace.focusSearch = false
+          workspace.visit(.section(item))
+        } label: {
+          Image(systemName: item.icon)
+            .symbolVariant(selected ? .fill : .none)
+            .font(.system(size: 20, weight: selected ? .semibold : .medium))
+            .foregroundStyle(
+              selected ? palette.accent : Color.primary.opacity(hover == item ? 1 : 0.62)
+            )
+            .frame(width: palette.theme == .material ? 58 : 44, height: 42)
+            .background(
+              selectionColor(selected, hovered: hover == item),
+              in: RoundedRectangle(cornerRadius: palette.theme.radius, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(item.title)
+        .onHover { hover = $0 ? item : nil }
+      }
+      Spacer()
+    }
+    .padding(.top, 13)
+    .frame(width: palette.theme.railWidth)
+  }
+
+  private func selectionColor(_ selected: Bool, hovered: Bool) -> Color {
+    if selected && palette.theme != .spotify {
+      return palette.accent.opacity(palette.theme == .material ? 0.2 : 0.12)
+    }
+    return Color.primary.opacity(hovered ? 0.07 : 0)
+  }
+}
+
+private struct Header: View {
+  @Environment(Workspace.self) private var workspace
+  @Environment(\.palette) private var palette
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    @Bindable var workspace = workspace
+    HStack(spacing: 16) {
+      HStack(spacing: 14) {
+        Button("Back", systemImage: "chevron.left") { workspace.back() }
+          .disabled(workspace.path.isEmpty)
+          .help("Back")
+        Button("Forward", systemImage: "chevron.right") { workspace.forward() }
+          .disabled(workspace.ahead.isEmpty)
+          .help("Forward")
+        Text(verbatim: "Cadence")
+          .font(.system(size: 19, weight: .bold, design: .rounded)).tracking(-0.5)
+          .padding(.leading, 4).fixedSize()
+      }
+      .padding(.leading, 94)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .focusEffectDisabled()
+      HStack(spacing: 9) {
+        Image(systemName: "magnifyingglass")
+        TextField("Search YouTube Music", text: $workspace.search)
+          .textFieldStyle(.plain)
+          .foregroundStyle(.primary)
+          .focused($focused)
+          .onSubmit { workspace.submit() }
+          .onExitCommand {
+            workspace.search = ""
+            focused = false
+          }
+        if workspace.search.isEmpty && !focused {
+          Text(verbatim: "⌘ F").font(.caption.weight(.medium))
+        } else if !workspace.search.isEmpty {
+          Button("Clear", systemImage: "xmark.circle.fill") {
+            workspace.search = ""
+            focused = true
+          }
+          .labelStyle(.iconOnly).buttonStyle(.plain)
+        }
+      }
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 14)
+      .font(.body)
+      .frame(width: 350, height: 34)
+      .background(Color.primary.opacity(0.065), in: Capsule())
+      .overlay(Capsule().stroke(focused ? palette.accent.opacity(0.7) : .clear, lineWidth: 1.5))
+      HStack(spacing: 14) {
+        Button("Refresh", systemImage: "arrow.clockwise") { workspace.refresh() }
+          .frame(width: 28, height: 32)
+          .disabled(workspace.route.request == nil)
+          .help("Refresh")
+          .focusable(false)
+        Divider().frame(height: 16)
+        AppearanceMenus()
+          .fixedSize()
+          .frame(width: 30, height: 32)
+      }
+      .fixedSize()
+      .padding(.trailing, 20)
+      .frame(maxWidth: .infinity, alignment: .trailing)
+      .focusEffectDisabled()
+    }
+    .labelStyle(.iconOnly)
+    .buttonStyle(.plain)
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .font(.system(size: 15, weight: .medium))
+    .frame(height: 62)
+    .onChange(of: workspace.focusSearch) { _, value in focused = value }
+    .onChange(of: focused) { _, value in workspace.focusSearch = value }
+  }
+}

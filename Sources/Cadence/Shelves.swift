@@ -3,6 +3,7 @@ import Playback
 import SwiftUI
 
 struct CollectionTile: View {
+  @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
   let link: CollectionLink
   let size: CGFloat
@@ -15,8 +16,10 @@ struct CollectionTile: View {
       VStack(alignment: link.isArtist ? .center : .leading, spacing: 0) {
         Artwork(url: link.artwork, size: size, round: link.isArtist)
           .opacity(hover ? 0.82 : 1)
-          .padding(.bottom, 10)
-        Text(verbatim: link.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+          .padding(.bottom, 11)
+        Text(verbatim: link.title).font(
+          .system(size: 14, weight: palette.theme == .spotify ? .bold : .semibold)
+        ).lineLimit(1)
         Text(verbatim: link.subtitle).foregroundStyle(.secondary).font(.callout).lineLimit(1)
           .padding(.top, 4)
       }
@@ -30,6 +33,7 @@ struct CollectionTile: View {
 }
 
 struct ShelfView: View {
+  @Environment(\.palette) private var palette
   @Environment(Player.self) private var player
   let shelf: Shelf
   let width: CGFloat
@@ -69,19 +73,21 @@ struct ShelfView: View {
             }
             .scrollTargetLayout()
           }
-          .frame(height: CGFloat(rows * 58))
+          .frame(height: CGFloat(rows * 62))
           .scrollIndicators(.never, axes: .horizontal)
           .scrollTargetBehavior(.viewAligned)
           .scrollPosition(id: $position, anchor: .leading)
         }
       }
     case .collections(let items):
-      let count = max(2, Int((width + 16) / 176))
-      let size = max(1, min(230, (width - CGFloat(count - 1) * 16) / CGFloat(count)))
+      let gap = palette.theme.spacing
+      let target: CGFloat = palette.theme == .material ? 218 : 194
+      let count = max(2, Int((width + gap) / target))
+      let size = max(1, (width - CGFloat(count - 1) * gap) / CGFloat(count))
       if full {
         LazyVGrid(
           columns: Array(
-            repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: count),
+            repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: count),
           alignment: .leading, spacing: 20
         ) {
           ForEach(items.indices, id: \.self) { i in CollectionTile(link: items[i], size: size) }
@@ -90,7 +96,7 @@ struct ShelfView: View {
         VStack(alignment: .leading, spacing: 14) {
           header(count: items.count, visible: count)
           ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 16) {
+            LazyHStack(alignment: .top, spacing: gap) {
               ForEach(items.indices, id: \.self) { i in
                 CollectionTile(link: items[i], size: size).id(i)
               }
@@ -108,10 +114,10 @@ struct ShelfView: View {
   private func header(count: Int, visible: Int, tracks: [Track] = []) -> some View {
     let index = position ?? 0
     return HStack(spacing: 10) {
-      Text(verbatim: shelf.title).font(.system(size: 22, weight: .bold)).lineLimit(1)
+      Text(verbatim: shelf.title).font(palette.theme.title).lineLimit(1)
       if !tracks.isEmpty {
         Button("Play", systemImage: "play.circle.fill") { player.play(tracks) }
-          .buttonStyle(.plain).font(.title2).foregroundStyle(Color.cadence)
+          .buttonStyle(.plain).font(.title2).foregroundStyle(palette.accent)
           .labelStyle(.iconOnly)
       }
       Spacer()
@@ -125,7 +131,8 @@ struct ShelfView: View {
           }.disabled(index >= count - visible)
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
         .font(.body.weight(.semibold))
       }
     }
