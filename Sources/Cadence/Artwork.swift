@@ -23,7 +23,14 @@ import SwiftUI
   func image(at cover: Cover) async -> CGImage? {
     if let image = cached(cover) { return image }
     if let task = pending[cover] { return await task.value }
-    let task = Task { await Self.fetch(cover, using: session) }
+    let task = Task<CGImage?, Never> {
+      if let larger = cover.larger,
+        let image = await Self.fetch(larger, using: session)
+      {
+        return image
+      }
+      return await Self.fetch(cover, using: session)
+    }
     pending[cover] = task
     let image = await task.value
     pending[cover] = nil
@@ -56,6 +63,23 @@ private struct Cover: Hashable, Sendable {
   let url: URL
   let pixels: Int
   var key: NSString { "\(pixels):\(url.absoluteString)" as NSString }
+
+  var larger: Cover? {
+    guard pixels >= 512, url.scheme == "https",
+      let host = url.host, host.hasSuffix(".googleusercontent.com") || host.hasSuffix(".ggpht.com"),
+      var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.query == nil,
+      let dimensions = parts.percentEncodedPath.lastIndex(of: "=")
+    else { return nil }
+    let path = parts.percentEncodedPath
+    let fields = path[path.index(after: dimensions)...].split(separator: "-", maxSplits: 2)
+    guard fields.count >= 2, fields[0].first == "w", fields[1].first == "h",
+      let width = Int(fields[0].dropFirst()), width > 0, width < pixels,
+      Int(fields[1].dropFirst()) == width
+    else { return nil }
+    let suffix = fields.count == 3 ? "-\(fields[2])" : ""
+    parts.percentEncodedPath = "\(path[...dimensions])w\(pixels)-h\(pixels)\(suffix)"
+    return parts.url.map { Cover(url: $0, pixels: pixels) }
+  }
 }
 
 struct Artwork: View {
@@ -67,7 +91,7 @@ struct Artwork: View {
   @State private var loaded: (Cover, CGImage)?
 
   var body: some View {
-    let cover = url.map { Cover(url: $0, pixels: size <= 60 ? 128 : 512) }
+    let cover = url.map { Cover(url: $0, pixels: size <= 60 ? 128 : size > 260 ? 1024 : 512) }
     let cached = cover.flatMap { key in
       loaded?.0 == key ? loaded?.1 : CoverCache.shared.cached(key)
     }
@@ -94,5 +118,63 @@ struct Artwork: View {
         cornerRadius: round ? size / 2 : min(palette.theme.radius, size * 0.19), style: .continuous)
     )
     .accessibilityHidden(true)
+  }
+}
+
+struct CoverBackdrop: View {
+  @Environment(\.palette) private var palette
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var tint: Color?
+  let url: URL?
+
+  var body: some View {
+    GeometryReader { geo in
+      let shade = tint ?? palette.accent
+      let radius = max(geo.size.width, geo.size.height)
+      ZStack {
+        palette.base
+        RadialGradient(
+          colors: [shade.opacity(palette.mode == .dark ? 0.42 : 0.28), .clear],
+          center: UnitPoint(x: 0.23, y: 0.32), startRadius: 0, endRadius: radius * 0.63)
+        RadialGradient(
+          colors: [shade.opacity(0.12), .clear],
+          center: UnitPoint(x: 1, y: 1), startRadius: 0, endRadius: radius * 0.62)
+      }
+      .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: tint)
+    }
+    .task(id: url) {
+      guard let url, let image = await CoverCache.shared.image(at: Cover(url: url, pixels: 1024))
+      else {
+        if !Task.isCancelled { tint = nil }
+        return
+      }
+      let color = await Self.sample(image)
+      if !Task.isCancelled { tint = color }
+    }
+  }
+
+  // Give colorful pixels more weight than neutral borders and lettering.
+  private nonisolated static func sample(_ image: CGImage) async -> Color? {
+    let size = 16
+    guard
+      let context = CGContext(
+        data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    context.interpolationQuality = .medium
+    context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+    guard let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+    var sum = SIMD3<Double>.zero
+    var total = 0.0
+    for i in stride(from: 0, to: size * size * 4, by: 4) {
+      let rgb = SIMD3(Double(bytes[i]), Double(bytes[i + 1]), Double(bytes[i + 2])) / 255
+      let chroma = rgb.max() - rgb.min()
+      sum += rgb * chroma * chroma
+      total += chroma * chroma
+    }
+    guard total > 0 else { return nil }
+    let color = sum / total
+    return Color(red: color.x, green: color.y, blue: color.z)
   }
 }

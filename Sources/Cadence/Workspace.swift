@@ -62,12 +62,24 @@ enum Panel: String, Identifiable {
   var search = ""
   var focusSearch = false
   var panel: Panel?
+  var nowPlaying: Panel?
   var musicPage: MusicPage?
+
+  func expandPlayer() {
+    guard player.current != nil else { return }
+    focusSearch = false
+    nowPlaying = panel ?? .queue
+  }
+
+  func collapsePlayer() {
+    playback.showingSite = false
+    nowPlaying = nil
+  }
 
   func openMusic(_ url: URL) {
     guard musicPage == nil, account.login == nil, !account.signingOut else { return }
     if playback.page != nil, player.current?.shareURL == url {
-      playback.expanded = true
+      playback.showingSite = true
       return
     }
     player.disconnectAccount()
@@ -97,7 +109,7 @@ enum Panel: String, Identifiable {
   }
 
   func visit(_ next: Route) {
-    playback.expanded = false
+    collapsePlayer()
     guard next != route else { return }
     ahead.removeAll()
     path.append(route)
@@ -107,6 +119,10 @@ enum Panel: String, Identifiable {
   }
 
   func back() {
+    if nowPlaying != nil {
+      collapsePlayer()
+      return
+    }
     guard let prior = path.popLast() else { return }
     ahead.append(route)
     route = prior
@@ -114,6 +130,7 @@ enum Panel: String, Identifiable {
   }
 
   func forward() {
+    collapsePlayer()
     guard let next = ahead.popLast() else { return }
     path.append(route)
     route = next
@@ -143,7 +160,13 @@ enum Panel: String, Identifiable {
     }
   }
 
-  func toggle(_ requested: Panel) { panel = panel == requested ? nil : requested }
+  func toggle(_ requested: Panel) {
+    if nowPlaying != nil {
+      nowPlaying = requested
+    } else {
+      panel = panel == requested ? nil : requested
+    }
+  }
 
   func refresh() {
     if let request = route.request { cached[request] = nil }

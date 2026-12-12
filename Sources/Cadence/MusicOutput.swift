@@ -5,7 +5,9 @@ import WebKit
 @MainActor @Observable final class MusicOutput: NSObject, AccountPlayback, WKScriptMessageHandler {
   let account: Account
   private(set) var page: MusicPage?
-  var expanded = false
+  enum Notice { case sponsored, needsAction }
+  private(set) var notice: Notice?
+  var showingSite = false
   @ObservationIgnored private var task: Task<Void, Never>?
   @ObservationIgnored private var receive: (@MainActor (AccountEvent) -> Void)?
   @ObservationIgnored private var volume: Double = 1
@@ -102,7 +104,9 @@ import WebKit
       let data = message.body as? [String: Any], let event = data["event"] as? String
     else { return }
     switch event {
-    case "playing": receive?(.playing)
+    case "playing":
+      if notice == .needsAction { notice = nil }
+      receive?(.playing)
     case "changed":
       guard let id = data["id"] as? String, let title = data["title"] as? String,
         let track = Track.nowPlaying(
@@ -110,16 +114,17 @@ import WebKit
           image: data["image"] as? String)
       else { return }
       receive?(.changed(track))
-    case "show": expanded = true
+    case "sponsored": notice = .sponsored
     case "pause": receive?(.paused)
     case "waiting": receive?(.buffering)
     case "ended": receive?(.ended)
     case "prompt":
-      expanded = true
+      notice = .needsAction
       receive?(.paused)
     case "time":
       guard let elapsed = data["elapsed"] as? Double, let duration = data["duration"] as? Double
       else { return }
+      if notice == .sponsored { notice = nil }
       receive?(
         .position(seconds: elapsed, duration: duration, seekable: data["seekable"] as? Bool == true)
       )
@@ -145,7 +150,7 @@ import WebKit
           in: nil, contentWorld: .defaultClient)
       } catch {
         guard self.page === page else { return }
-        expanded = true
+        notice = .needsAction
         receive?(.paused)
       }
     }
@@ -161,6 +166,7 @@ import WebKit
       forName: "cadencePlayback", contentWorld: .defaultClient)
     page?.close()
     page = nil
-    expanded = false
+    showingSite = false
+    notice = nil
   }
 }

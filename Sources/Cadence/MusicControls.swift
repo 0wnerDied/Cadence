@@ -47,7 +47,7 @@ enum MusicControls {
     };
     media.volume = level;
     media.addEventListener('playing', () => {
-      if (isAd()) notify('show');
+      if (isAd()) notify('sponsored');
       notify('playing');
       timing();
     });
@@ -61,7 +61,7 @@ enum MusicControls {
       media.addEventListener(event, timing);
     }
     timing();
-    if (isAd()) notify('show');
+    if (isAd()) notify('sponsored');
     if (media.paused) media.play().catch(() => notify('prompt'));
     else if (media.readyState >= 3) notify('playing');
     """

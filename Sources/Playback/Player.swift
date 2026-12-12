@@ -53,6 +53,13 @@ public enum Phase: Equatable, Sendable {
       updateNowPlaying()
     }
   }
+  private var unmutedVolume: Double = 1
+
+  public func toggleMute() {
+    if volume > 0 { unmutedVolume = volume }
+    volume = volume == 0 ? unmutedVolume : 0
+  }
+
   public var volume: Double = 1 {
     didSet {
       let level = min(1, max(0, volume))

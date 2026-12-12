@@ -31,7 +31,8 @@ struct CadenceApp: App {
     .commands {
       CommandGroup(replacing: .newItem) {}
       CommandMenu("Navigate") {
-        Button("Back") { workspace.back() }.keyboardShortcut("[").disabled(workspace.path.isEmpty)
+        Button("Back") { workspace.back() }.keyboardShortcut("[").disabled(
+          workspace.path.isEmpty && workspace.nowPlaying == nil)
         Button("Forward") { workspace.forward() }.keyboardShortcut("]").disabled(
           workspace.ahead.isEmpty)
         Divider()
@@ -43,8 +44,11 @@ struct CadenceApp: App {
         AppearanceMenus()
       }
       CommandGroup(after: .textEditing) {
-        Button("Search") { workspace.focusSearch = true }
-          .keyboardShortcut("f")
+        Button("Search") {
+          workspace.collapsePlayer()
+          workspace.focusSearch = true
+        }
+        .keyboardShortcut("f")
         Button("Refresh") { workspace.refresh() }
           .keyboardShortcut("r")
           .disabled(workspace.route.request == nil)
@@ -69,7 +73,9 @@ struct CadenceApp: App {
           Button("Skip Forward 10 Seconds") {
             workspace.player.seek(to: workspace.player.timeline.elapsed + 10)
           }.keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
-        }.disabled(!workspace.player.canSeek || workspace.focusSearch || workspace.musicPage != nil)
+        }.disabled(
+          !workspace.player.canSeek || workspace.playback.notice == .sponsored
+            || workspace.focusSearch || workspace.musicPage != nil)
         Divider()
         Button("Volume Up") { workspace.player.volume = min(1, workspace.player.volume + 0.05) }
           .keyboardShortcut(.upArrow).disabled(workspace.musicPage != nil || workspace.focusSearch)

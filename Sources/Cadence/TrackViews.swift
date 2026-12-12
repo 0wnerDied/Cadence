@@ -74,6 +74,7 @@ struct TrackRow: View {
   let track: Track
   var compact = false
   var queueIndex: Int?
+  var showDuration = false
   let action: () -> Void
   @State private var hovered = false
 
@@ -122,9 +123,9 @@ struct TrackRow: View {
               Text(verbatim: album).font(.callout).foregroundStyle(.secondary)
                 .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let length = track.duration {
-              Text(timeString(length)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            }
+          }
+          if !compact || showDuration, let length = track.duration {
+            Text(timeString(length)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
           }
         }
         .contentShape(Rectangle())

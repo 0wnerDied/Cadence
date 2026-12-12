@@ -45,18 +45,33 @@ struct MainWindow: View {
       PlayerBar()
     }
     .background(palette.base)
-    .allowsHitTesting(!workspace.playback.expanded)
-    .accessibilityHidden(workspace.playback.expanded)
+    .disabled(workspace.nowPlaying != nil)
+    .accessibilityHidden(workspace.nowPlaying != nil)
     .overlay {
-      if let page = workspace.playback.page {
-        MusicStage(page: page)
-          .id(page.id)
-          .opacity(workspace.playback.expanded ? 1 : 0)
-          .allowsHitTesting(workspace.playback.expanded)
-          .accessibilityHidden(!workspace.playback.expanded)
+      if let track = player.current, let panel = workspace.nowPlaying {
+        MusicStage(track: track, panel: panel)
+          .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }
     }
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: workspace.playback.expanded)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: workspace.nowPlaying != nil)
+    .onChange(of: player.current == nil) { _, empty in
+      if empty { workspace.collapsePlayer() }
+    }
+    .disabled(workspace.playback.showingSite)
+    .allowsHitTesting(!workspace.playback.showingSite)
+    .accessibilityHidden(workspace.playback.showingSite)
+    .overlay {
+      if let page = workspace.playback.page {
+        MusicSiteOverlay(page: page)
+          .id(page.id)
+          .opacity(workspace.playback.showingSite ? 1 : 0)
+          .allowsHitTesting(workspace.playback.showingSite)
+          .accessibilityHidden(!workspace.playback.showingSite)
+      }
+    }
+    .animation(
+      reduceMotion ? nil : .easeInOut(duration: 0.18), value: workspace.playback.showingSite
+    )
     .environment(\.palette, palette)
     .focusEffectDisabled(!keyboardNavigation)
     .onKeyPress(.tab) {

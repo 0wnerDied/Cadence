@@ -137,3 +137,28 @@ struct MusicSite: NSViewRepresentable {
   func makeNSView(context: Context) -> WKWebView { view }
   func updateNSView(_ nsView: WKWebView, context: Context) {}
 }
+
+struct MusicSiteOverlay: View {
+  @Environment(Workspace.self) private var workspace
+  @Environment(\.palette) private var palette
+  let page: MusicPage
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack {
+        Label("music.youtube.com", systemImage: "lock.fill").foregroundStyle(.secondary)
+        Spacer()
+        if workspace.playback.showingSite {
+          Button("Close") { workspace.playback.showingSite = false }
+            .keyboardShortcut(.cancelAction)
+        }
+      }
+      .frame(height: 54)
+      .padding(.leading, 94).padding(.trailing, 22)
+      MusicSite(view: page.view)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding([.horizontal, .bottom], 12)
+    }
+    .background(palette.base)
+  }
+}

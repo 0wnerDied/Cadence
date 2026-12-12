@@ -32,7 +32,11 @@
 "Position" = "播放进度";
 "Connecting…" = "正在连接…";
 "Checking sign-in…" = "正在确认登录…";
-"Show YouTube Music Player" = "展开 YouTube Music 播放器";
+"Show Now Playing" = "展开正在播放";
+"Now Playing" = "正在播放";
+"Sponsored" = "广告";
+"Continue on YouTube Music" = "在 YouTube Music 中继续";
+"Open Website" = "打开网页";
 "Collapse Player" = "收起播放器";
 "Buffering…" = "正在缓冲…";
 "The track request timed out. Try again." = "获取歌曲超时，请重试。";
