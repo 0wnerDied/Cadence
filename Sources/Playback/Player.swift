@@ -15,7 +15,10 @@ public enum Phase: Equatable, Sendable {
 }
 
 @Observable @MainActor public final class Timeline {
-  public fileprivate(set) var elapsed: Double = 0
+  public private(set) var sampledAt = Date.now
+  public fileprivate(set) var elapsed: Double = 0 {
+    didSet { sampledAt = .now }
+  }
   public fileprivate(set) var duration: Double = 0
 }
 

@@ -1,0 +1,9 @@
+Cadence includes a native Swift adaptation of the lyrics parsers and
+LRCLIB matching workflow in Lyricify Lyrics Helper by XY Wang (WXRIW).
+https://github.com/WXRIW/Lyricify-Lyrics-Helper
+Revision 3fc579b029c24a1f54ebb2fd002ee3624c85c7e7
+Licensed under Apache 2.0. See Lyricify-Lyrics-Helper.txt.
+
+Yams by JP Simard and contributors, including LibYAML.
+https://github.com/jpsim/Yams
+See Yams.txt and LibYAML.txt.

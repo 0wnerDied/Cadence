@@ -7,11 +7,7 @@ struct Inspector: View {
   var stage: Panel?
   private var showingLyrics: Bool { (stage ?? workspace.panel) == .lyrics }
 
-  @State private var lyrics: String?
-  @State private var failed: String?
-  @State private var loading = false
   @State private var clearing = false
-  @State private var lyricRequest = UUID()
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -47,38 +43,9 @@ struct Inspector: View {
       Divider().padding(.horizontal, stage == nil ? 0 : 18)
       if let track = player.current {
         if showingLyrics {
-          ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-              if stage == nil { Text(verbatim: track.title).font(.headline) }
-              if loading {
-                ProgressView().controlSize(.small)
-              } else if let failed {
-                Text(verbatim: failed).foregroundStyle(.secondary)
-                Button("Retry") { lyricRequest = UUID() }.actionButton()
-              } else if let lyrics {
-                Text(verbatim: lyrics).textSelection(.enabled)
-                  .font(
-                    stage == nil ? .title3.weight(.medium) : .system(size: 23, weight: .semibold)
-                  )
-                  .lineSpacing(stage == nil ? 8 : 12)
-              } else {
-                Text("No lyrics available").foregroundStyle(.secondary)
-              }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(stage == nil ? 16 : 26)
+          if stage != nil || workspace.nowPlaying == nil {
+            LyricsPane(track: track, expanded: stage != nil).id(track.id)
           }
-          .task(id: lyricRequest) {
-            loading = true
-            lyrics = nil
-            failed = nil
-            do {
-              let result = try await player.client.lyrics(for: track)
-              if !Task.isCancelled { lyrics = result }
-            } catch {
-              if !Task.isCancelled { failed = error.localizedDescription }
-            }
-            if !Task.isCancelled { loading = false }
-          }
-          .id(track.id)
         } else {
           ScrollViewReader { reader in
             ScrollView {

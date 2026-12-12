@@ -65,6 +65,7 @@ enum TrackSource {
 @MainActor @Observable final class Workspace {
   let account: Account
   let editor = AccountEditor()
+  let lyrics = LyricsStore()
   let playback: MusicOutput
   let player: Player
 

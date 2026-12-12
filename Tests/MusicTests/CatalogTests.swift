@@ -238,3 +238,50 @@ import Testing
   #expect(cleared.recentSearches.isEmpty)
   #expect(cleared.history == [played])
 }
+
+@Test func interpretsLyricifyAndRepeatedLRCStamps() throws {
+  let lines = try #require(TimedLyrics.parse("[offset:250]\r\n[1250,2500]first\r\n[3000,3700]next"))
+  #expect(lines.position(at: 0.99).active == nil)
+  #expect(lines.position(at: 1).active == 0)
+  #expect(lines.position(at: 2.25).active == nil)
+  #expect(lines.position(at: 2.9).active == 1)
+  #expect(lines.position(at: 8).anchor == 1)
+  #expect(lines.position(at: 1.5).active == 0)
+  let syllables = try #require(TimedLyrics.parse("[1]放(1200,500)晴(1700,850)"))
+  #expect(syllables.lines.first?.text == "放晴")
+  #expect(syllables.lines.first?.words.map(\.start) == [1.2, 1.7])
+  let lrc = try #require(TimedLyrics.parse("[00:10.25][00:01.5]repeat\n[00:04.300]verse"))
+  #expect(lrc.lines.map(\.start) == [1.5, 4.3, 10.25])
+  #expect(lrc.position(at: 10.25).active == 2)
+  #expect(TimedLyrics.parse("[1]a(9223372036854775807,10)\n[00:nan]bad") == nil)
+}
+
+@Test func matchesWordTimingAndRejectsOtherRecordings() throws {
+  let song = try #require(
+    Track.fromMusicPage(
+      id: "yKNxeF4KMsY", title: "Demo", artist: "A+B", image: nil))
+  let data = Data(
+    #"""
+    [{"trackName":"Demo","artistName":"A+B","duration":180,"hasWordSync":true,
+      "lyricsfile":"lines:\n- text: 'blue sky!'\n  start_ms: 1000\n  end_ms: 4000\n  words:\n  - text: blue\n    start_ms: 1000\n  - text: sky\n    start_ms: 2500\n",
+      "syncedLyrics":"[00:01.00]blue sky!"},
+    {"trackName":"Demo","artistName":"Different","duration":210,"syncedLyrics":"[00:01]wrong"}]
+    """#.utf8)
+  let lyrics = try #require(try LRCLIB.match(data, track: song, duration: 181))
+  #expect(lyrics.lines.first?.words.map(\.start) == [1.0, 2.5])
+  #expect(lyrics.lines.first?.words.map(\.text).joined() == "blue sky!")
+  #expect(try LRCLIB.match(data, track: song, duration: 210) == nil)
+}
+
+@Test func readsYouTubeTimedLyrics() throws {
+  let data = Data(
+    #"""
+    {"contents":{"elementRenderer":{"newElement":{"type":{"componentType":{"model":{
+      "timedLyricsModel":{"lyricsData":{"timedLyricsData":[{"lyricLine":"测试","cueRange":{
+        "startTimeMilliseconds":"4500","endTimeMilliseconds":"6130"}}]}}
+    }}}}}}}
+    """#.utf8)
+  let sheet = try #require(TimedLyrics.youtube(try Node(data: data)))
+  #expect(sheet.lines.first?.start == 4.5)
+  #expect(sheet.position(at: 6.13).active == nil)
+}

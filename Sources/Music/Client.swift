@@ -94,13 +94,21 @@ public actor MusicClient {
     return ids.first(where: { $0.hasPrefix(prefix) })
   }
 
-  public func lyrics(for track: Track) async throws -> String? {
+  public func lyrics(for track: Track) async throws -> Lyrics? {
     guard let id = try await tab(for: track, prefix: "MPLY") else { return nil }
     let lyrics = try await post("browse", fields: ["browseId": id])
+    if let synced = TimedLyrics.youtube(lyrics) { return .synced(synced) }
     let sections = lyrics["contents"]["sectionListRenderer"]["contents"]
     return sections.items.compactMap {
       $0["musicDescriptionShelfRenderer"]["description"].text
-    }.first
+    }.first.map(Lyrics.plain)
+  }
+
+  public func matchedLyrics(for track: Track, duration: Double) async throws -> TimedLyrics? {
+    guard duration.isFinite, duration > 0, let request = LRCLIB.request(for: track)
+    else { return nil }
+    let data = try await download(request, limit: 4 * 1024 * 1024)
+    return try LRCLIB.match(data, track: track, duration: duration)
   }
 
   private func post(_ operation: String, fields: [String: String], visitor: String? = nil)
@@ -120,13 +128,17 @@ public actor MusicClient {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue(origin, forHTTPHeaderField: "Origin")
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    return try Node(data: await download(request, limit: 16 * 1024 * 1024))
+  }
+
+  private func download(_ request: URLRequest, limit: Int) async throws -> Data {
     let (file, response) = try await session.download(for: request)
     defer { try? FileManager.default.removeItem(at: file) }
     try Task.checkCancellation()
     guard let http = response as? HTTPURLResponse else { throw MusicError.invalidResponse }
     guard (200..<300).contains(http.statusCode) else { throw MusicError.http(http.statusCode) }
     let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize
-    guard let size, size <= 16 * 1024 * 1024 else { throw MusicError.tooLarge }
-    return try Node(data: Data(contentsOf: file, options: .mappedIfSafe))
+    guard let size, size <= limit else { throw MusicError.tooLarge }
+    return try Data(contentsOf: file, options: .mappedIfSafe)
   }
 }

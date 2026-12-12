@@ -145,3 +145,14 @@
 "Clear Search History" = "清空搜索历史";
 "Clear search history on this Mac?" = "清空这台 Mac 上的搜索历史？";
 "Remove from Search History" = "移除这条搜索记录";
+"Match timed lyrics with LRCLIB" = "用 LRCLIB 匹配同步歌词";
+"Open Lyrics File…" = "打开歌词文件…";
+"Reload Online Lyrics" = "重新获取在线歌词";
+"Lyrics Earlier (0.25 s)" = "歌词提前 0.25 秒";
+"Lyrics Later (0.25 s)" = "歌词延后 0.25 秒";
+"Reset Timing" = "重置歌词时间";
+"Lyrics Settings" = "歌词设置";
+"Cannot read lyrics" = "无法读取歌词";
+"No valid lyric timestamps." = "没有找到有效的歌词时间戳。";
+"Choose a UTF-8 Lyricify Lines, Lyricify Syllable or LRC file up to 1 MB." = "请选择不超过 1 MB 的 UTF-8 歌词文件，支持 Lyricify Lines、Lyricify Syllable 和 LRC。";
+"Follow Playback" = "回到当前歌词";
