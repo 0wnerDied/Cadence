@@ -43,13 +43,16 @@ struct MainWindow: View {
         .background(palette.surface)
         .clipShape(
           RoundedRectangle(cornerRadius: theme == .apple ? 15 : theme.radius, style: .continuous))
-        if workspace.panel != nil {
-          Inspector()
+        if let panel = workspace.panel {
+          Inspector(panel: panel)
             .frame(width: 280)
             .background(palette.surface, in: RoundedRectangle(cornerRadius: theme.radius))
             .padding(.leading, 10)
+            .transition(.move(edge: .trailing).combined(with: .opacity))
         }
       }
+      .clipped()
+      .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: workspace.panel != nil)
       .padding(.trailing, 12)
       if let message = player.library.storageError {
         Text(verbatim: message).font(.caption).foregroundStyle(.secondary)
@@ -62,10 +65,10 @@ struct MainWindow: View {
     .overlay {
       if let track = player.current, let panel = workspace.nowPlaying {
         MusicStage(track: track, panel: panel)
-          .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+          .transition(reduceMotion ? .opacity : .offset(y: 14).combined(with: .opacity))
       }
     }
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: workspace.nowPlaying != nil)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: workspace.nowPlaying != nil)
     .onChange(of: player.current == nil) { _, empty in
       if empty { workspace.collapsePlayer() }
     }

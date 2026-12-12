@@ -4,18 +4,19 @@ import SwiftUI
 struct Inspector: View {
   @Environment(Workspace.self) private var workspace
   @Environment(Player.self) private var player
-  var stage: Panel?
-  private var showingLyrics: Bool { (stage ?? workspace.panel) == .lyrics }
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let panel: Panel
+  var expanded = false
 
   @State private var clearing = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack {
-        if let stage {
+        if expanded {
           NavigationTabs(
             title: "Now Playing",
-            selection: Binding(get: { stage }, set: { workspace.nowPlaying = $0 }),
+            selection: Binding(get: { panel }, set: { workspace.nowPlaying = $0 }),
             options: [.queue, .lyrics]
           ) { item in
             Label(
@@ -23,10 +24,10 @@ struct Inspector: View {
               systemImage: item == .queue ? "list.bullet" : "quote.bubble")
           }
         } else {
-          Text(showingLyrics ? "Lyrics" : "Queue").font(.title2.bold())
+          Text(panel == .lyrics ? "Lyrics" : "Queue").font(.title2.bold()).id(panel)
         }
         Spacer()
-        if !showingLyrics, player.current != nil {
+        if panel == .queue, player.current != nil {
           Text(verbatim: String(player.queue.count))
             .monospacedDigit().foregroundStyle(.secondary)
           Button("Clear Queue", systemImage: "trash") { clearing = true }
@@ -35,42 +36,45 @@ struct Inspector: View {
               Button("Clear Queue", role: .destructive) { player.clearQueue() }
             }
         }
-        if stage == nil {
+        if !expanded {
           Button("Close", systemImage: "xmark") { workspace.panel = nil }
             .iconButton().help("Close")
         }
-      }.padding(.horizontal, stage == nil ? 16 : 20).padding(.vertical, stage == nil ? 16 : 17)
-      Divider().padding(.horizontal, stage == nil ? 0 : 18)
-      if let track = player.current {
-        if showingLyrics {
-          if stage != nil || workspace.nowPlaying == nil {
-            LyricsPane(track: track, expanded: stage != nil).id(track.id)
+      }.padding(.horizontal, expanded ? 20 : 16).padding(.vertical, expanded ? 17 : 16)
+      Divider().padding(.horizontal, expanded ? 18 : 0)
+      ZStack {
+        if let track = player.current {
+          if panel == .lyrics {
+            if expanded || workspace.nowPlaying == nil {
+              LyricsPane(track: track, expanded: expanded).id(track.id)
+            }
+          } else {
+            ScrollViewReader { reader in
+              ScrollView {
+                LazyVStack(spacing: 1) {
+                  ForEach(player.playOrder, id: \.self) { offset in
+                    if player.queue.indices.contains(offset) {
+                      TrackRow(
+                        track: player.queue[offset], compact: true, queueIndex: offset,
+                        showDuration: expanded
+                      ) {
+                        if player.index == offset { player.toggle() } else { player.select(offset) }
+                      }.id(offset)
+                    }
+                  }
+                }.padding(expanded ? 13 : 8)
+              }.onChange(of: player.index, initial: true) { _, index in
+                reader.scrollTo(index, anchor: .center)
+              }
+              .onChange(of: player.shuffle) { reader.scrollTo(player.index, anchor: .center) }
+            }
           }
         } else {
-          ScrollViewReader { reader in
-            ScrollView {
-              LazyVStack(spacing: 1) {
-                ForEach(player.playOrder, id: \.self) { offset in
-                  if player.queue.indices.contains(offset) {
-                    TrackRow(
-                      track: player.queue[offset], compact: true, queueIndex: offset,
-                      showDuration: stage != nil
-                    ) {
-                      if player.index == offset { player.toggle() } else { player.select(offset) }
-                    }.id(offset)
-                  }
-                }
-              }.padding(stage == nil ? 8 : 13)
-            }.onChange(of: player.index, initial: true) { _, index in
-              reader.scrollTo(index, anchor: .center)
-            }
-            .onChange(of: player.shuffle) { reader.scrollTo(player.index, anchor: .center) }
-          }
+          ContentUnavailableView("Not Playing", systemImage: "music.note")
         }
-      } else {
-        ContentUnavailableView("Not Playing", systemImage: "music.note")
       }
-      Spacer(minLength: 0)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: panel)
   }
 }

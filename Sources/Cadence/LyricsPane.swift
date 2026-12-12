@@ -21,6 +21,11 @@ import SwiftUI
     case loaded(Lyrics, Source)
     case empty
     case failed(String)
+
+    var loading: Bool {
+      if case .loading = self { return true }
+      return false
+    }
   }
 
   private(set) var state = State.loading
@@ -74,6 +79,7 @@ import SwiftUI
 struct LyricsPane: View {
   @Environment(Workspace.self) private var workspace
   @Environment(Player.self) private var player
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("matchTimedLyrics") private var match = true
   @State private var choosing = false
   @State private var invalidFile = false
@@ -81,6 +87,10 @@ struct LyricsPane: View {
   let expanded: Bool
 
   private var store: LyricsStore { workspace.lyrics }
+
+  private var state: LyricsStore.State {
+    store.request?.track.id == track.id ? store.state : .loading
+  }
 
   var body: some View {
     let duration =
@@ -94,36 +104,37 @@ struct LyricsPane: View {
         options
       }.padding(.horizontal, 16).padding(.top, 10)
 
-      Group {
-        if store.request?.track.id != track.id {
+      ZStack {
+        switch state {
+        case .loading:
           ProgressView().controlSize(.small)
-        } else {
-          switch store.state {
-          case .loading: ProgressView().controlSize(.small)
-          case .failed(let message):
-            VStack(spacing: 12) {
-              Text(verbatim: message).foregroundStyle(.secondary)
-              Button("Retry") { store.retry() }.actionButton()
-            }.padding()
-          case .empty:
-            VStack(spacing: 12) {
-              Text("No lyrics available").foregroundStyle(.secondary)
-              Button("Open Lyrics File…") { choosing = true }.actionButton()
-            }
-          case .loaded(.plain(let text), _):
-            ScrollView {
-              Text(verbatim: text).textSelection(.enabled)
-                .font(expanded ? .system(size: 23, weight: .semibold) : .title3.weight(.medium))
-                .lineSpacing(expanded ? 12 : 8)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(expanded ? 26 : 16)
-            }
-          case .loaded(.synced(let lyrics), _):
-            RollingLyrics(lyrics: lyrics, expanded: expanded, offset: Double(store.offset) / 1000)
-              .id(store.revision)
+        case .failed(let message):
+          VStack(spacing: 12) {
+            Text(verbatim: message).foregroundStyle(.secondary)
+            Button("Retry") { store.retry() }.actionButton()
+          }.padding()
+        case .empty:
+          VStack(spacing: 12) {
+            Text("No lyrics available").foregroundStyle(.secondary)
+            Button("Open Lyrics File…") { choosing = true }.actionButton()
           }
+        case .loaded(.plain(let text), _):
+          ScrollView {
+            Text(verbatim: text).textSelection(.enabled)
+              .font(expanded ? .system(size: 23, weight: .semibold) : .title3.weight(.medium))
+              .lineSpacing(expanded ? 12 : 8)
+              .frame(maxWidth: .infinity, alignment: .leading).padding(expanded ? 26 : 16)
+          }
+        case .loaded(.synced(let lyrics), _):
+          RollingLyrics(lyrics: lyrics, expanded: expanded, offset: Double(store.offset) / 1000)
+            .id(store.revision)
         }
-      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .clipped()
     }
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: state.loading)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: store.revision)
     .task(id: request) { await store.load(request, client: player.client) }
     .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { result in
       guard case .success(let url) = result else { return }
@@ -147,7 +158,7 @@ struct LyricsPane: View {
       Toggle("Match timed lyrics with LRCLIB", isOn: $match)
       Button("Open Lyrics File…") { choosing = true }
       Button("Reload Online Lyrics") { store.retry() }
-      if case .loaded(.synced, _) = store.state {
+      if case .loaded(.synced, _) = state {
         Divider()
         Button("Lyrics Earlier (0.25 s)") { store.offset += 250 }.disabled(store.offset >= 10000)
         Button("Lyrics Later (0.25 s)") { store.offset -= 250 }.disabled(store.offset <= -10000)
@@ -156,7 +167,7 @@ struct LyricsPane: View {
     } label: {
       HStack(spacing: 6) {
         Image(systemName: "slider.horizontal.3")
-        if let source = store.source { Text(verbatim: source.rawValue) }
+        if case .loaded(_, let source) = state { Text(verbatim: source.rawValue) }
         if store.offset != 0 {
           Text(verbatim: String(format: "%+.2f s", Double(store.offset) / 1000))
         }

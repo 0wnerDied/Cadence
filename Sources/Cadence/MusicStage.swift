@@ -74,7 +74,7 @@ struct MusicStage: View {
           }
           .frame(width: max(320, size))
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-          Inspector(stage: panel)
+          Inspector(panel: panel, expanded: true)
             .frame(width: panelWidth)
             .background(
               palette.surface.opacity(palette.mode == .dark ? 0.45 : 0.62),

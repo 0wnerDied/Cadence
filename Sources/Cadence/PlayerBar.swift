@@ -5,6 +5,7 @@ import SwiftUI
 struct PlayerBar: View {
   @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(Player.self) private var player
 
   var body: some View {
@@ -62,17 +63,14 @@ struct PlayerBar: View {
         .frame(minWidth: 300, idealWidth: 430, maxWidth: 550)
         .disabled(player.current == nil)
         HStack(spacing: 8) {
-          Button("Lyrics", systemImage: "quote.bubble") { workspace.toggle(.lyrics) }
-            .foregroundStyle(workspace.panel == .lyrics ? palette.accent : .primary)
-            .help("Lyrics")
-          Button("Queue", systemImage: "list.bullet") { workspace.toggle(.queue) }
-            .foregroundStyle(workspace.panel == .queue ? palette.accent : .primary)
-            .help("Queue")
+          panelButton(.lyrics, "Lyrics", systemImage: "quote.bubble")
+          panelButton(.queue, "Queue", systemImage: "list.bullet")
           Divider().frame(height: 20)
           VolumeControl()
         }
         .font(.system(size: 15, weight: .medium))
         .buttonStyle(TransportStyle())
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: workspace.panel)
         .padding(.leading, 4).padding(.trailing, 12).padding(.vertical, 2)
         .controlGlass()
         .frame(minWidth: 226, maxWidth: .infinity, alignment: .trailing)
@@ -82,5 +80,16 @@ struct PlayerBar: View {
       .buttonStyle(.plain).labelStyle(.iconOnly)
     }
     .background(palette.base)
+  }
+
+  private func panelButton(_ panel: Panel, _ title: LocalizedStringKey, systemImage: String)
+    -> some View
+  {
+    let selected = workspace.panel == panel
+    return Button(title, systemImage: systemImage) { workspace.toggle(panel) }
+      .foregroundStyle(selected ? palette.accent : .primary)
+      .background(selected ? palette.accent.opacity(0.14) : .clear, in: Circle())
+      .accessibilityAddTraits(selected ? .isSelected : [])
+      .help(title)
   }
 }

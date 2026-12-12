@@ -49,9 +49,10 @@ struct RollingLyrics: View {
         .background {
           PlaybackClock(offset: offset) { time in
             Color.clear.onChange(of: lyrics.position(at: time), initial: true) { _, value in
+              let initial = position == nil
               let needsScroll = position?.anchor != value.anchor
               position = value
-              if needsScroll && !browsing { follow(value.anchor, reader) }
+              if needsScroll && !browsing { follow(value.anchor, reader, animated: !initial) }
             }
           }
         }
@@ -63,12 +64,13 @@ struct RollingLyrics: View {
             }.actionButton().padding(.bottom, 12)
           }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: browsing)
       }
     }
   }
 
-  private func follow(_ index: Int, _ reader: ScrollViewProxy) {
-    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
+  private func follow(_ index: Int, _ reader: ScrollViewProxy, animated: Bool = true) {
+    withAnimation(animated && !reduceMotion ? .smooth(duration: 0.32) : nil) {
       reader.scrollTo(index, anchor: .center)
     }
   }
