@@ -50,6 +50,9 @@
 "YouTube returned HTTP %lld." = "YouTube 返回了 HTTP %lld。";
 "YouTube Music returned an unreadable response." = "无法解析 YouTube Music 返回的内容。";
 "This track is unavailable." = "此歌曲暂时无法播放。";
+"Open in YouTube Music" = "在应用内用 YouTube Music 打开";
+"YouTube requires verification. Open this song in YouTube Music here." = "这首歌需要 YouTube 验证，可在应用内打开歌曲页面。";
+"Use the account tab to sign in, then reopen this page." = "请先在账号页登录，再打开此页面。";
 "YouTube did not offer a compatible audio stream." = "YouTube 未提供兼容的音频流。";
 "The response exceeded the size limit." = "返回的内容超出了大小限制。";
 "Previous Page" = "上一页";

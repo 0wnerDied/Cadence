@@ -3,7 +3,7 @@ import SwiftUI
 import WebKit
 
 @MainActor @Observable final class Account {
-  private let store: WKWebsiteDataStore
+  let store: WKWebsiteDataStore
   private let defaults: UserDefaults
   private static let restoreKey = "restoreMusicLibrary"
 

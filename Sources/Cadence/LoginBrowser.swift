@@ -46,19 +46,13 @@ enum LoginFailure: LocalizedError {
     view.navigationDelegate = self
     work = Task { [weak self] in
       guard let self else { return }
-      // Read the engine version on the initial blank document, before any navigation.
-      let agent = try? await view.callAsyncJavaScript(
-        "return navigator.userAgent;", arguments: [:], in: nil, contentWorld: .defaultClient)
+      let agent = await view.musicUserAgent()
       guard !Task.isCancelled else { return }
-      guard let native = agent as? String,
-        let webKit = native.split(separator: " ").first(where: { $0.hasPrefix("AppleWebKit/") })
-      else {
+      guard let agent else {
         finish(.failure(.unavailable))
         return
       }
-      // Music needs WebKit's Safari compatibility token to render its library.
-      let version = webKit.dropFirst("AppleWebKit/".count)
-      musicAgent = "\(native) Safari/\(version) Cadence"
+      musicAgent = agent
       loadLibrary()
     }
   }

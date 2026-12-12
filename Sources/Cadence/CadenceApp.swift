@@ -52,13 +52,14 @@ struct CadenceApp: App {
       CommandMenu("Playback") {
         Button(workspace.player.active ? "Pause" : "Play") { workspace.player.toggle() }
           .keyboardShortcut(.space, modifiers: [])
-          .disabled(workspace.focusSearch || workspace.player.current == nil)
+          .disabled(
+            workspace.focusSearch || workspace.musicPage != nil || workspace.player.current == nil)
         Button("Previous") { workspace.player.previous() }
           .keyboardShortcut(.leftArrow)
-          .disabled(workspace.player.current == nil)
+          .disabled(workspace.musicPage != nil || workspace.player.current == nil)
         Button("Next") { workspace.player.next() }
           .keyboardShortcut(.rightArrow)
-          .disabled(!workspace.player.canAdvance)
+          .disabled(workspace.musicPage != nil || !workspace.player.canAdvance)
         Divider()
         Button("Queue") { workspace.toggle(.queue) }.keyboardShortcut(
           "u", modifiers: [.command, .option])

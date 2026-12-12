@@ -394,6 +394,7 @@ public enum Phase: Equatable, Sendable {
       return .success
     }
     commands.append((seek, token))
+    updateNowPlaying()
   }
 
   private func updateNowPlaying() {
@@ -415,6 +416,10 @@ public enum Phase: Equatable, Sendable {
     if let clock { output.removeTimeObserver(clock) }
     clock = nil
     observation = nil
+    releaseMediaKeys()
+  }
+
+  public func releaseMediaKeys() {
     if !commands.isEmpty { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
     for (command, target) in commands { command.removeTarget(target) }
     commands.removeAll()

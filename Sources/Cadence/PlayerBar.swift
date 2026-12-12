@@ -17,6 +17,10 @@ struct PlayerBar: View {
           Text(verbatim: message).lineLimit(2).textSelection(.enabled)
           Spacer()
           Button("Retry") { player.toggle() }
+          if let url = player.current?.shareURL {
+            Button("Open in YouTube Music") { workspace.openMusic(url) }
+              .buttonStyle(.borderedProminent)
+          }
         }.padding(.horizontal, 24).padding(.top, 10)
       }
       HStack(spacing: 18) {

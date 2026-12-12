@@ -1,0 +1,133 @@
+import SwiftUI
+import WebKit
+
+extension WKWebView {
+  // Read WebKit's own version on the blank document before navigating to Music.
+  func musicUserAgent() async -> String? {
+    let agent = try? await callAsyncJavaScript(
+      "return navigator.userAgent;", arguments: [:], in: nil, contentWorld: .defaultClient)
+    guard let native = agent as? String,
+      let webKit = native.split(separator: " ").first(where: { $0.hasPrefix("AppleWebKit/") })
+    else { return nil }
+    let version = webKit.dropFirst("AppleWebKit/".count)
+    return "\(native) Safari/\(version) Cadence"
+  }
+}
+
+@MainActor @Observable final class MusicPage: NSObject, Identifiable, WKNavigationDelegate {
+  enum State { case loading, ready, failed, signIn }
+
+  let view: WKWebView
+  private let url: URL
+  private(set) var state = State.loading
+
+  init(url: URL, store: WKWebsiteDataStore) {
+    self.url = url
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = store
+    view = WKWebView(frame: .zero, configuration: configuration)
+    super.init()
+    view.navigationDelegate = self
+  }
+
+  func open() async {
+    let agent = await view.musicUserAgent()
+    guard !Task.isCancelled else { return }
+    guard let agent else {
+      state = .failed
+      return
+    }
+    view.customUserAgent = agent
+    reload()
+  }
+
+  func reload() {
+    state = .loading
+    view.load(URLRequest(url: url, timeoutInterval: 25))
+  }
+
+  func close() {
+    view.navigationDelegate = nil
+    view.stopLoading()
+    view.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+  }
+
+  func webView(
+    _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+    decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+  ) {
+    guard action.targetFrame?.isMainFrame != false else {
+      decisionHandler(.allow)
+      return
+    }
+    guard let target = action.request.url, target.scheme == "https",
+      target.host() == "music.youtube.com", target.user == nil, target.password == nil,
+      target.port == nil || target.port == 443
+    else {
+      decisionHandler(.cancel)
+      if action.request.url?.host() == "accounts.google.com" { state = .signIn }
+      return
+    }
+    decisionHandler(.allow)
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { state = .ready }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    report(error)
+  }
+
+  func webView(
+    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: Error
+  ) { report(error) }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { state = .failed }
+
+  private func report(_ error: Error) {
+    if state != .signIn && (error as? URLError)?.code != .cancelled { state = .failed }
+  }
+}
+
+struct MusicSheet: View {
+  @Environment(\.dismiss) private var dismiss
+  let page: MusicPage
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 12) {
+        Label("music.youtube.com", systemImage: "lock.fill").font(.callout.weight(.medium))
+        Spacer()
+        if page.state == .loading { ProgressView().controlSize(.small) }
+        Button("Refresh", systemImage: "arrow.clockwise") { page.reload() }
+          .labelStyle(.iconOnly).help("Refresh")
+        Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+      }.padding(12)
+      Divider()
+      if page.state == .signIn || page.state == .failed {
+        ContentUnavailableView {
+          Label("YouTube Music", systemImage: "play.rectangle")
+        } description: {
+          Text(
+            page.state == .signIn
+              ? "Use the account tab to sign in, then reopen this page."
+              : "Could not load YouTube Music. Try again.")
+        } actions: {
+          if page.state == .failed { Button("Retry") { page.reload() } }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        MusicSite(view: page.view)
+      }
+    }
+    .frame(minWidth: 780, idealWidth: 960, minHeight: 510, idealHeight: 640)
+    .task { await page.open() }
+    .onDisappear { page.close() }
+  }
+}
+
+private struct MusicSite: NSViewRepresentable {
+  let view: WKWebView
+  func makeNSView(context: Context) -> WKWebView { view }
+  func updateNSView(_ nsView: WKWebView, context: Context) {}
+}

@@ -11,6 +11,7 @@ struct MainWindow: View {
   @State private var keyboardNavigation = false
 
   var body: some View {
+    @Bindable var workspace = workspace
     let palette = Palette(theme: theme, mode: mode)
     VStack(spacing: 0) {
       Header()
@@ -57,6 +58,9 @@ struct MainWindow: View {
         set: { if $0 == nil { workspace.account.cancelLogin() } }
       )
     ) { browser in LoginSheet(browser: browser) }
+    .sheet(item: $workspace.musicPage, onDismiss: { player.enableMediaKeys() }) { page in
+      MusicSheet(page: page)
+    }
     .tint(palette.accent)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: palette)
     .ignoresSafeArea(.container, edges: .top)

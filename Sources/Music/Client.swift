@@ -66,6 +66,7 @@ public actor MusicClient {
   public func stream(for track: Track) async throws -> Stream {
     let root = try await post("player", fields: ["videoId": track.id])
     let status = root["playabilityStatus"]
+    if status["status"].string == "LOGIN_REQUIRED" { throw MusicError.verification }
     guard status["status"].string == "OK" else {
       throw MusicError.unavailable(status["reason"].string)
     }

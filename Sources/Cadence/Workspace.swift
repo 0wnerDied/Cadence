@@ -54,6 +54,15 @@ enum Panel: String, Identifiable {
   var search = ""
   var focusSearch = false
   var panel: Panel?
+  var musicPage: MusicPage?
+
+  func openMusic(_ url: URL) {
+    guard musicPage == nil, account.login == nil, !account.signingOut else { return }
+    if player.active { player.toggle() }
+    player.releaseMediaKeys()
+    musicPage = MusicPage(url: url, store: account.store)
+  }
+
   var reload = UUID()
   @ObservationIgnored private var cached: [Request: Page] = [:]
   @ObservationIgnored private var recent: [Request] = []

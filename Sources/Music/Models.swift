@@ -91,6 +91,7 @@ public enum MusicError: LocalizedError {
   case http(Int)
   case invalidResponse
   case unavailable(String?)
+  case verification
   case noStream
   case tooLarge
 
@@ -102,6 +103,8 @@ public enum MusicError: LocalizedError {
       String(localized: "YouTube Music returned an unreadable response.")
     case .unavailable(let reason):
       reason ?? String(localized: "This track is unavailable.")
+    case .verification:
+      String(localized: "YouTube requires verification. Open this song in YouTube Music here.")
     case .noStream:
       String(localized: "YouTube did not offer a compatible audio stream.")
     case .tooLarge:
@@ -111,6 +114,13 @@ public enum MusicError: LocalizedError {
 }
 
 extension CollectionLink {
+  public var playlistURL: URL? {
+    guard browse.id.hasPrefix("VL"), browse.id.count > 2 else { return nil }
+    var url = URLComponents(string: "https://music.youtube.com/playlist")
+    url?.queryItems = [URLQueryItem(name: "list", value: String(browse.id.dropFirst(2)))]
+    return url?.url
+  }
+
   public static func artworkURL(_ value: String) -> URL? {
     Node(string: value).httpsURL(domains: ["ytimg.com", "ggpht.com", "googleusercontent.com"])
   }

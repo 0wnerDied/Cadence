@@ -29,6 +29,11 @@ struct CollectionTile: View {
     .buttonStyle(.plain)
     .onHover { hover = $0 }
     .help(link.title)
+    .contextMenu {
+      if let url = link.playlistURL {
+        Button("Open in YouTube Music", systemImage: "play.rectangle") { workspace.openMusic(url) }
+      }
+    }
   }
 }
 
