@@ -16,6 +16,7 @@ struct MainWindow: View {
         NavigationRail()
         Group {
           switch workspace.route {
+          case .section(.account): AccountView()
           case .section(.favorites): LocalTracks(favorites: true)
           case .section(.history): LocalTracks(favorites: false)
           default:
@@ -42,6 +43,12 @@ struct MainWindow: View {
     }
     .background(palette.base)
     .environment(\.palette, palette)
+    .sheet(
+      isPresented: Binding(
+        get: { workspace.account.showingLogin }, set: { workspace.account.showingLogin = $0 })
+    ) {
+      LoginSheet().environment(workspace)
+    }
     .tint(palette.accent)
     .ignoresSafeArea(.container, edges: .top)
   }
@@ -56,12 +63,17 @@ private struct NavigationRail: View {
     VStack(spacing: 12) {
       ForEach(Destination.allCases, id: \.self) { item in
         let selected = workspace.selection == item
+        if item == .account { Spacer() }
         if item == .favorites {
           Divider().frame(width: 25).padding(.vertical, 6)
         }
         Button {
           workspace.focusSearch = false
-          workspace.visit(.section(item))
+          if item == .account && !workspace.account.connected {
+            workspace.account.showingLogin = true
+          } else {
+            workspace.visit(.section(item))
+          }
         } label: {
           Image(systemName: item.icon)
             .symbolVariant(selected ? .fill : .none)
@@ -79,11 +91,13 @@ private struct NavigationRail: View {
         .buttonStyle(.plain)
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(item.title)
+        .help(
+          item == .account && !workspace.account.connected ? "Sign in to YouTube Music" : item.title
+        )
         .onHover { hover = $0 ? item : nil }
       }
-      Spacer()
     }
+    .padding(.bottom, 12)
     .padding(.top, 13)
     .frame(width: palette.theme.railWidth)
   }

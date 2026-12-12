@@ -57,3 +57,11 @@
 "Dark" = "深色";
 "Forward" = "前进";
 "Navigate" = "导航";
+"Sign in to YouTube Music" = "登录 YouTube Music";
+"Account" = "账号";
+"Sign In" = "登录";
+"Sign Out" = "退出登录";
+"Remove this Mac’s Cadence web sign-in?" = "清除这台 Mac 上 Cadence 的网页登录状态？";
+"No playlists found" = "没有找到歌单";
+"Connect to view playlists. Playback uses public streams." = "登录后可查看歌单。播放仅使用公开音源。";
+"Could not confirm your library. Check your sign-in and refresh." = "暂时未能读取歌单，请检查登录状态后刷新。";

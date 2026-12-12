@@ -6,6 +6,8 @@ struct Node {
 
   private init(_ value: Any?) { self.value = value }
 
+  init(string: String) { value = string }
+
   init(data: Data) throws {
     guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
       throw MusicError.invalidResponse
@@ -214,7 +216,7 @@ enum Catalog {
 }
 
 extension UInt8 {
-  fileprivate var isVideoIDByte: Bool {
+  var isVideoIDByte: Bool {
     (48...57).contains(self) || (65...90).contains(self) || (97...122).contains(self) || self == 45
       || self == 95
   }

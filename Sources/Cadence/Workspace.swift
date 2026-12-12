@@ -3,7 +3,7 @@ import Playback
 import SwiftUI
 
 enum Destination: CaseIterable, Hashable {
-  case home, explore, favorites, history
+  case home, explore, favorites, history, account
 
   var title: LocalizedStringKey {
     switch self {
@@ -11,6 +11,7 @@ enum Destination: CaseIterable, Hashable {
     case .explore: "Explore"
     case .favorites: "Liked Songs"
     case .history: "Recently Played"
+    case .account: "Account"
     }
   }
 
@@ -20,6 +21,7 @@ enum Destination: CaseIterable, Hashable {
     case .explore: "safari"
     case .favorites: "heart"
     case .history: "clock.arrow.circlepath"
+    case .account: "person.crop.circle"
     }
   }
 }
@@ -44,6 +46,7 @@ enum Panel: String, Identifiable {
 }
 
 @MainActor @Observable final class Workspace {
+  let account = Account()
   let player = Player(client: MusicClient(), library: Library())
   var route: Route = .section(.home)
   var path: [Route] = []
