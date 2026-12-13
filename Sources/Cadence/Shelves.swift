@@ -3,6 +3,7 @@ import Playback
 import SwiftUI
 
 struct CollectionHeader<Actions: View>: View {
+  @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
   let link: CollectionLink
   var artwork: URL?
@@ -19,7 +20,7 @@ struct CollectionHeader<Actions: View>: View {
         Artwork(url: image, size: 168, kind: link.isArtist ? .artist : .cover)
       }
       VStack(alignment: .leading, spacing: 10) {
-        Text(verbatim: link.title).font(.largeTitle.bold()).lineLimit(2)
+        Text(verbatim: link.title).font(palette.theme.heading).lineLimit(2)
         let detail = subtitle ?? link.subtitle
         if !detail.isEmpty {
           Text(verbatim: detail).foregroundStyle(.secondary).lineLimit(2)
@@ -224,7 +225,7 @@ struct ShelfView: View, Equatable {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(TransportStyle())
-        .controlGlass()
+        .controlSurface()
         .font(.body.weight(.semibold))
       }
     }

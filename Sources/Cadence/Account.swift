@@ -138,6 +138,7 @@ struct LibraryGrid: View {
 }
 
 struct AccountView: View {
+  @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
   @State private var confirm = false
 
@@ -150,7 +151,7 @@ struct AccountView: View {
           Artwork(url: account.profile?.avatar, size: 52, kind: .avatar)
             .id(account.profile.map(ObjectIdentifier.init))
           VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: "YouTube Music").font(.largeTitle.bold())
+            Text(verbatim: "YouTube Music").font(palette.theme.heading)
             if account.connected {
               Label("Signed in", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.secondary).font(.callout)

@@ -215,7 +215,7 @@ struct LyricsPane: View {
 
     }
     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-    .padding(.horizontal, 9).frame(height: 28).controlGlass().help("Lyrics Settings")
+    .padding(.horizontal, 9).frame(height: 28).controlSurface().help("Lyrics Settings")
     .accessibilityLabel("Lyrics Settings")
   }
 }

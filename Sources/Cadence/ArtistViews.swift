@@ -86,6 +86,7 @@ struct SearchArtist: View {
 }
 
 struct ArtistSongList: View {
+  @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
   let artist: CollectionLink
   @State private var list: ArtistSongs?
@@ -99,7 +100,7 @@ struct ArtistSongList: View {
         HStack {
           VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: artist.title).lineLimit(1).foregroundStyle(.secondary)
-            Text("All Songs").font(.largeTitle.bold())
+            Text("All Songs").font(palette.theme.heading)
           }
           Spacer()
           if let list, !list.tracks.isEmpty { PlayActions(tracks: list.tracks) }

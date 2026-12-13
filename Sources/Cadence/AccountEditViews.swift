@@ -57,7 +57,7 @@ struct PlaylistEditMenu: View {
       Label("Edit Playlist", systemImage: "ellipsis")
     }
     .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-    .frame(width: 32, height: 32).controlGlass()
+    .frame(width: 32, height: 32).controlSurface()
     .help("Edit Playlist")
     .disabled(workspace.editor.busy || workspace.account.refreshing)
     .sheet(isPresented: $renaming) { PlaylistNameForm(link: link) }
@@ -96,7 +96,7 @@ private struct PlaylistNameForm: View {
       )
       .font(.title3.weight(.semibold))
       TextField("Playlist name", text: $name)
-        .textFieldStyle(.plain).padding(.horizontal, 14).frame(height: 36).controlGlass()
+        .textFieldStyle(.plain).padding(.horizontal, 14).frame(height: 36).controlSurface(.field)
       if duplicate {
         Text("A playlist with this name already exists.").foregroundStyle(.secondary)
       }
@@ -142,7 +142,7 @@ struct AccountEditPresentation: ViewModifier {
             }
           }
           .font(.callout.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10)
-          .controlGlass()
+          .controlSurface(.floating)
           .padding(.bottom, 98).allowsHitTesting(false)
         }
       }

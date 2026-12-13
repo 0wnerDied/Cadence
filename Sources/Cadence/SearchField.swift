@@ -15,7 +15,7 @@ struct SearchField: View {
   }
 
   private let fieldWidth: CGFloat = 350
-  private let controlSize: CGFloat = 36
+  private var controlSize: CGFloat { palette.theme == .apple ? 36 : 40 }
   private var ink: Color { .primary.opacity(contrast == .increased ? 1 : 0.76) }
 
   var body: some View {
@@ -23,7 +23,7 @@ struct SearchField: View {
       editor
         .foregroundStyle(.primary)
         .frame(width: fieldWidth)
-        .controlGlass()
+        .controlSurface(.field)
         .overlay {
           if workspace.focusSearch || contrast == .increased {
             Capsule().strokeBorder(
@@ -159,9 +159,7 @@ struct SearchField: View {
       }
     }
     .font(.body).foregroundStyle(.primary).padding(6).frame(width: fieldWidth)
-    .controlGlass(in: RoundedRectangle(cornerRadius: 18))
-    .background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
-    .shadow(color: .black.opacity(0.12), radius: 12, y: 5)
+    .controlSurface(.popup)
   }
 
   private func dismiss() {

@@ -15,27 +15,33 @@ struct PlaybackButtons: View {
   }
 
   var body: some View {
-    HStack(spacing: large ? 20 : 10) {
+    let spotify = palette.theme == .spotify
+    let material = palette.theme == .material
+    let size: CGFloat = large ? 50 : 38
+    HStack(spacing: large ? 20 : material ? 12 : 10) {
       Button("Shuffle", systemImage: "shuffle") { player.shuffle.toggle() }
         .foregroundStyle(player.shuffle ? palette.accent : .secondary)
         .help(player.shuffle ? "Turn Off Shuffle" : "Shuffle")
-      Button("Previous", systemImage: "backward.fill") { player.previous() }
-        .font(.system(size: large ? 23 : 18))
-        .help("Previous")
+      Button("Previous", systemImage: spotify ? "backward.end.fill" : "backward.fill") {
+        player.previous()
+      }
+      .font(.system(size: large ? 23 : 18))
+      .help("Previous")
       Button {
         player.toggle()
       } label: {
         ZStack {
-          Circle().fill(palette.accent)
+          RoundedRectangle(cornerRadius: material ? 14 : size / 2, style: .continuous)
+            .fill(spotify ? palette.selected : palette.accent)
           Image(systemName: player.active ? "pause.fill" : "play.fill")
-            .foregroundStyle(palette.onAccent)
+            .foregroundStyle(spotify ? palette.onSelected : palette.onAccent)
             .font(.system(size: large ? 21 : 17, weight: .bold))
             .offset(x: player.active ? 0 : 1)
-        }.frame(width: large ? 50 : 38, height: large ? 50 : 38)
+        }.frame(width: material ? size + 12 : size, height: size)
       }.accessibilityLabel(player.active ? "Pause" : "Play")
         .help(player.active ? "Pause" : "Play")
         .buttonStyle(.plain)
-      Button("Next", systemImage: "forward.fill") { player.next() }
+      Button("Next", systemImage: spotify ? "forward.end.fill" : "forward.fill") { player.next() }
         .font(.system(size: large ? 23 : 18))
         .help("Next")
         .disabled(!player.canAdvance)
@@ -52,7 +58,7 @@ struct PlaybackButtons: View {
       .buttonStyle(TransportStyle())
       .labelStyle(.iconOnly)
       .padding(.horizontal, large ? 16 : 10).padding(.vertical, 3)
-      .controlGlass()
+      .controlSurface(.transport)
   }
 }
 
@@ -69,7 +75,7 @@ struct VolumeControl: View {
         player.toggleMute()
       }
       .help(player.volume == 0 ? "Unmute" : "Mute")
-      Slider(value: $player.volume, in: 0...1).controlSize(.small).frame(width: 85)
+      PlaybackSlider(value: $player.volume).frame(width: 85)
         .accessibilityLabel("Volume")
     }
     .labelStyle(.iconOnly)
@@ -113,9 +119,9 @@ struct ProgressControl: View {
     HStack(spacing: 8) {
       Text(timeString(Int(draft ?? timeline.elapsed)))
         .frame(width: maxTime >= 3600 ? 52 : 36, alignment: .trailing)
-      Slider(
+      PlaybackSlider(
         value: Binding(get: { min(maxTime, draft ?? timeline.elapsed) }, set: { draft = $0 }),
-        in: 0...maxTime,
+        limit: maxTime,
         onEditingChanged: { editing in
           if editing {
             editingIndex = player.index
@@ -127,7 +133,6 @@ struct ProgressControl: View {
         }
       )
       .disabled(!player.canSeek || workspace.playback.notice == .sponsored)
-      .controlSize(.small)
       .accessibilityLabel("Position")
       Text(timeString(Int(timeline.duration)))
         .frame(width: maxTime >= 3600 ? 52 : 36, alignment: .leading)

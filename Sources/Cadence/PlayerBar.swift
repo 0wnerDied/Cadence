@@ -72,7 +72,7 @@ struct PlayerBar: View {
         .buttonStyle(TransportStyle())
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: workspace.panel)
         .padding(.leading, 4).padding(.trailing, 12).padding(.vertical, 2)
-        .controlGlass()
+        .controlSurface(.transport)
         .frame(minWidth: 226, maxWidth: .infinity, alignment: .trailing)
       }
       .padding(.horizontal, 24)
@@ -80,6 +80,9 @@ struct PlayerBar: View {
       .buttonStyle(.plain).labelStyle(.iconOnly)
     }
     .background(palette.base)
+    .overlay(alignment: .top) {
+      if palette.theme == .spotify { Divider() }
+    }
   }
 
   private func panelButton(_ panel: Panel, _ title: LocalizedStringKey, systemImage: String)

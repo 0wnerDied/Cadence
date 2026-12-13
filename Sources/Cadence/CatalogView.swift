@@ -118,7 +118,7 @@ struct CatalogView: View {
               ? "dot.radiowaves.left.and.right" : "square.stack.3d.up"
           )
           .font(.headline).foregroundStyle(palette.accent)
-          Text(verbatim: track.title).font(.largeTitle.bold()).lineLimit(1)
+          Text(verbatim: track.title).font(palette.theme.heading).lineLimit(1)
           Text(verbatim: track.artist).foregroundStyle(.secondary).lineLimit(1)
           if case .radio = request, case .tracks(let tracks) = page?.shelves.first?.content {
             PlayActions(tracks: tracks)
@@ -158,7 +158,7 @@ struct CatalogView: View {
       }
     case .search(let query, let filter):
       VStack(alignment: .leading, spacing: 15) {
-        Text(verbatim: query).lineLimit(1).font(.largeTitle.bold())
+        Text(verbatim: query).lineLimit(1).font(palette.theme.heading)
         NavigationTabs(
           title: "Search",
           selection: Binding(

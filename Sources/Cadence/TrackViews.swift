@@ -238,6 +238,7 @@ struct PlayActions: View {
 }
 
 struct PersonalTracks: View {
+  @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
   let favorites: Bool
   @Binding var source: TrackSource
@@ -246,7 +247,7 @@ struct PersonalTracks: View {
     let connected = workspace.account.connected
     VStack(alignment: .leading, spacing: 18) {
       HStack {
-        Text(favorites ? "Liked Songs" : "Recently Played").font(.largeTitle.bold())
+        Text(favorites ? "Liked Songs" : "Recently Played").font(palette.theme.heading)
           .layoutPriority(1)
         Spacer()
         if connected {

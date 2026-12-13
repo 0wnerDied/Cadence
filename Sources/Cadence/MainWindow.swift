@@ -87,7 +87,6 @@ struct MainWindow: View {
     .animation(
       reduceMotion ? nil : .easeInOut(duration: 0.18), value: workspace.playback.showingSite
     )
-    .environment(\.palette, palette)
     .modifier(AccountEditPresentation())
     .focusEffectDisabled(!workspace.keyboardNavigation)
     .onKeyPress(.tab) {
@@ -119,7 +118,9 @@ struct MainWindow: View {
       MusicSheet(page: page)
     }
     .tint(palette.accent)
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: palette)
+    .fontDesign(theme == .material ? .rounded : .default)
+    .environment(\.palette, palette)
+    .background { ThemeTransition(palette: palette) }
     .ignoresSafeArea(.container, edges: .top)
   }
 }
@@ -130,11 +131,13 @@ private struct NavigationRail: View {
   @State private var hover: Destination?
 
   var body: some View {
-    VStack(spacing: 12) {
+    let material = palette.theme == .material
+    let selectedInk = palette.theme == .spotify ? Color.primary : palette.onSelected
+    VStack(spacing: material ? 14 : 12) {
       ForEach(Destination.allCases, id: \.self) { item in
         let selected = workspace.selection == item
         if item == .account { Spacer() }
-        if item == .favorites {
+        if item == .favorites && !material {
           Divider().frame(width: 25).padding(.vertical, 6)
         }
         Button {
@@ -150,20 +153,29 @@ private struct NavigationRail: View {
           .symbolVariant(selected ? .fill : .none)
           .font(.system(size: 20, weight: selected ? .semibold : .medium))
           .foregroundStyle(
-            selected ? palette.accent : Color.primary.opacity(hover == item ? 1 : 0.62)
+            selected ? selectedInk : Color.primary.opacity(hover == item ? 1 : 0.65)
           )
-          .frame(width: 44, height: 44)
+          .frame(width: material ? 56 : 44, height: material ? 38 : 44)
           .background {
-            if selected {
-              Color.clear.controlGlass(tint: palette.accent.opacity(0.12))
+            if palette.theme == .spotify {
+              RoundedRectangle(cornerRadius: 10)
+                .fill(selected || hover == item ? palette.container : .clear)
+                .overlay(alignment: .leading) {
+                  if selected {
+                    Capsule().fill(palette.action).frame(width: 3, height: 21).offset(x: -9)
+                  }
+                }
+            } else if selected {
+              SurfaceBackground(role: .selection)
             } else if hover == item {
-              Circle().fill(.primary.opacity(0.07))
+              Capsule().fill(.primary.opacity(0.07))
             }
           }
-          .contentShape(Circle())
+          .frame(height: 44)
+          .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contentShape(.focusEffect, Circle())
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: material ? 12 : 22))
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .help(
@@ -179,6 +191,7 @@ private struct NavigationRail: View {
 }
 
 private struct Header: View {
+  @Environment(\.palette) private var palette
   @Environment(Workspace.self) private var workspace
 
   var body: some View {
@@ -193,9 +206,13 @@ private struct Header: View {
             .help("Forward")
         }
         .buttonStyle(TransportStyle())
-        .padding(2).controlGlass()
+        .padding(2).controlSurface(.toolbar)
         Text(verbatim: "Cadence")
-          .font(.system(size: 19, weight: .bold, design: .rounded)).tracking(-0.5)
+          .font(
+            .system(
+              size: 19, weight: palette.theme == .spotify ? .heavy : .bold,
+              design: palette.theme == .spotify ? .default : .rounded)
+          ).tracking(-0.5)
           .fixedSize()
       }
       .padding(.leading, 94)
@@ -211,7 +228,7 @@ private struct Header: View {
           .frame(width: 30, height: 32)
       }
       .padding(.horizontal, 7).padding(.vertical, 2)
-      .controlGlass().fixedSize()
+      .controlSurface(.toolbar).fixedSize()
       .padding(.trailing, 20)
     }
     .overlay { SearchField() }

@@ -43,16 +43,16 @@ enum Theme: String, CaseIterable {
   var radius: CGFloat {
     switch self {
     case .apple: 11
-    case .spotify: 6
-    case .material: 22
+    case .spotify: 8
+    case .material: 24
     }
   }
 
   var railWidth: CGFloat {
     switch self {
     case .apple: 74
-    case .spotify: 68
-    case .material: 86
+    case .spotify: 88
+    case .material: 76
     }
   }
 
@@ -61,6 +61,14 @@ enum Theme: String, CaseIterable {
     case .apple: 20
     case .spotify: 16
     case .material: 18
+    }
+  }
+
+  var heading: Font {
+    switch self {
+    case .apple: .largeTitle.bold()
+    case .spotify: .system(size: 29, weight: .heavy)
+    case .material: .system(size: 28, weight: .medium, design: .rounded)
     }
   }
 
@@ -88,16 +96,16 @@ struct Palette: Equatable {
   var base: Color {
     switch theme {
     case .apple: color(light: 0xf5f5f7, dark: 0x1d1d20)
-    case .spotify: color(light: 0xeff1ef, dark: 0x080a09)
-    case .material: color(light: 0xedeaf6, dark: 0x201e28)
+    case .spotify: color(light: 0xf0f1f2, dark: 0x000000)
+    case .material: color(light: 0xf3eef9, dark: 0x16141c)
     }
   }
 
   var surface: Color {
     switch theme {
     case .apple: color(light: 0xffffff, dark: 0x151517)
-    case .spotify: color(light: 0xffffff, dark: 0x141514)
-    case .material: color(light: 0xfaf8ff, dark: 0x15141d)
+    case .spotify: color(light: 0xffffff, dark: 0x121212)
+    case .material: color(light: 0xfffbff, dark: 0x211e27)
     }
   }
 
@@ -105,7 +113,7 @@ struct Palette: Equatable {
     switch theme {
     case .apple: color(light: 0xd92342, dark: 0xff526b)
     case .spotify: color(light: 0x087d3e, dark: 0x1ed760)
-    case .material: color(light: 0x625195, dark: 0xcbbcff)
+    case .material: color(light: 0x6447a5, dark: 0xd0bcff)
     }
   }
 
@@ -114,13 +122,38 @@ struct Palette: Equatable {
     return surface
   }
 
-  var backdrop: LinearGradient {
-    let opacity: Double
+  var container: Color {
     switch theme {
-    case .apple: opacity = 0
-    case .spotify: opacity = 0.12
-    case .material: opacity = 0.09
+    case .apple: color(light: 0xe6e6eb, dark: 0x35353a)
+    case .spotify: color(light: 0xe1e3e5, dark: 0x292929)
+    case .material: color(light: 0xe9e2f1, dark: 0x35313e)
     }
+  }
+
+  var selected: Color {
+    switch theme {
+    case .apple: color(light: 0xfbe0e6, dark: 0x4c2530)
+    case .spotify: color(light: 0x171717, dark: 0xffffff)
+    case .material: color(light: 0xe7dcff, dark: 0x503c74)
+    }
+  }
+
+  var onSelected: Color {
+    switch theme {
+    case .apple: accent
+    case .spotify: color(light: 0xffffff, dark: 0x111111)
+    case .material: color(light: 0x412875, dark: 0xf3ebff)
+    }
+  }
+
+  var action: Color {
+    theme == .spotify ? Color(red: 0.12, green: 0.84, blue: 0.38) : accent
+  }
+
+  var onAction: Color { theme == .spotify ? .black : onAccent }
+
+  var backdrop: LinearGradient {
+    let opacity = theme == .spotify ? 0.09 : 0
     return LinearGradient(
       colors: [accent.opacity(opacity), .clear, .clear],
       startPoint: .topLeading, endPoint: .bottomTrailing)

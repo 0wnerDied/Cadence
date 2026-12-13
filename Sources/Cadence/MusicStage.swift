@@ -76,15 +76,7 @@ struct MusicStage: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           Inspector(panel: panel, expanded: true)
             .frame(width: panelWidth)
-            .background(
-              palette.surface.opacity(palette.mode == .dark ? 0.45 : 0.62),
-              in: RoundedRectangle(cornerRadius: palette.theme.radius + 10, style: .continuous)
-            )
-            .overlay {
-              RoundedRectangle(cornerRadius: palette.theme.radius + 10, style: .continuous)
-                .strokeBorder(.primary.opacity(0.055))
-                .allowsHitTesting(false)
-            }
+            .controlSurface(.inspector)
             .padding(.vertical, 18)
             .padding(.trailing, width * 0.045)
         }
@@ -104,7 +96,8 @@ struct MusicStage: View {
         .font(.system(size: 16, weight: .semibold)).help("Collapse Player")
       Spacer()
       VolumeControl().font(.system(size: 15, weight: .medium))
-        .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 2).controlGlass()
+        .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 2).controlSurface(
+          .transport)
     }
     .padding(.leading, 88).padding(.trailing, 28)
     .frame(height: 54)
@@ -149,7 +142,7 @@ struct MusicStage: View {
         .font(.system(size: 17, weight: .bold)).foregroundStyle(.primary)
         .accessibilityLabel("More")
       }
-      .padding(.horizontal, 10).padding(.vertical, 2).controlGlass()
+      .padding(.horizontal, 10).padding(.vertical, 2).controlSurface(.transport)
     }
     .frame(height: 56)
     .contextMenu { TrackMenu(track: track) }

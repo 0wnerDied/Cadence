@@ -9,6 +9,7 @@ struct NavigationTabs<Value: Hashable, Content: View>: View {
   @Namespace private var highlight
   @FocusState private var focused: Value?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.palette) private var palette
   @Environment(\.layoutDirection) private var direction
 
   var body: some View {
@@ -25,13 +26,37 @@ struct NavigationTabs<Value: Hashable, Content: View>: View {
         }.padding(.horizontal, 12).frame(height: 32)
       }
       .menuStyle(.borderlessButton).menuIndicator(.hidden)
-      .tint(.primary).fixedSize().controlGlass().accessibilityLabel(title)
+      .tint(.primary).fixedSize().controlSurface().accessibilityLabel(title)
     }
   }
 
-  // Only the container owns a material. The selection is a flat moving highlight.
+  private func foreground(selected: Bool) -> Color {
+    guard selected else { return .primary.opacity(0.78) }
+    switch palette.theme {
+    case .apple: return .primary
+    case .spotify: return palette.onSelected
+    case .material: return palette.accent
+    }
+  }
+
+  @ViewBuilder private func indicator(selected: Bool) -> some View {
+    if palette.theme == .spotify { Capsule().fill(palette.container) }
+    if selected {
+      Group {
+        switch palette.theme {
+        case .apple: Capsule().fill(Color.primary.opacity(0.14))
+        case .spotify: Capsule().fill(palette.selected)
+        case .material:
+          Capsule().fill(palette.accent).frame(height: 3)
+            .padding(.horizontal, 12).frame(maxHeight: .infinity, alignment: .bottom)
+        }
+      }
+      .matchedGeometryEffect(id: "selection", in: highlight)
+    }
+  }
+
   @ViewBuilder private var bar: some View {
-    let row = HStack(spacing: 0) {
+    let row = HStack(spacing: palette.theme == .spotify ? 7 : 0) {
       ForEach(options, id: \.self) { value in
         let selected = selection == value
         Button {
@@ -40,15 +65,10 @@ struct NavigationTabs<Value: Hashable, Content: View>: View {
           label(value)
             .font(.body.weight(.medium))
             .lineLimit(1)
-            .foregroundStyle(.primary.opacity(selected ? 1 : 0.78))
+            .foregroundStyle(foreground(selected: selected))
             .padding(.horizontal, 14)
-            .frame(minWidth: 60, minHeight: 30)
-            .background {
-              if selected {
-                Capsule().fill(Color.primary.opacity(0.14))
-                  .matchedGeometryEffect(id: "selection", in: highlight)
-              }
-            }
+            .frame(minWidth: 60, minHeight: palette.theme == .material ? 40 : 30)
+            .background { indicator(selected: selected) }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -57,7 +77,7 @@ struct NavigationTabs<Value: Hashable, Content: View>: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
       }
     }
-    .padding(3)
+    .padding(palette.theme == .apple ? 3 : 0)
     .tint(nil)
     .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: selection)
     .accessibilityElement(children: .contain)
@@ -73,55 +93,38 @@ struct NavigationTabs<Value: Hashable, Content: View>: View {
       return .handled
     }
 
-    row.controlGlass()
+    row.controlSurface(.tabs)
   }
 }
 
 extension View {
-  func controlGlass(tint: Color? = nil, interactive: Bool = false) -> some View {
-    controlGlass(in: Capsule(), tint: tint, interactive: interactive)
-  }
-
-  @ViewBuilder func controlGlass<S: Shape>(
-    in shape: S, tint: Color? = nil, interactive: Bool = false
-  ) -> some View {
-    #if compiler(>=6.2)
-      if #available(macOS 26, *) {
-        glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
-      } else {
-        background(.regularMaterial, in: shape).background(tint ?? .clear, in: shape)
-      }
-    #else
-      background(.regularMaterial, in: shape).background(tint ?? .clear, in: shape)
-    #endif
+  func controlSurface(_ role: ControlSurface = .secondary) -> some View {
+    background { SurfaceBackground(role: role).allowsHitTesting(false) }
   }
 
   func actionButton(prominent: Bool = false) -> some View {
-    buttonStyle(GlassAction(prominent: prominent, iconOnly: false))
+    buttonStyle(ActionStyle(prominent: prominent, iconOnly: false))
   }
 
   func iconButton(prominent: Bool = false) -> some View {
-    labelStyle(.iconOnly).buttonStyle(GlassAction(prominent: prominent, iconOnly: true))
+    labelStyle(.iconOnly).buttonStyle(ActionStyle(prominent: prominent, iconOnly: true))
   }
 }
 
-private struct GlassAction: ButtonStyle {
+private struct ActionStyle: ButtonStyle {
   @Environment(\.palette) private var palette
-  @Environment(\.appearsActive) private var active
   @Environment(\.isEnabled) private var enabled
   let prominent: Bool
   let iconOnly: Bool
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .font(.body.weight(.medium)).lineLimit(1)
-      .foregroundStyle(prominent && active && enabled ? palette.onAccent : Color.primary)
-      .padding(.horizontal, iconOnly ? 0 : 15)
-      .frame(minWidth: 32, minHeight: 32)
+      .font(.body.weight(palette.theme == .spotify ? .bold : .medium)).lineLimit(1)
+      .foregroundStyle(prominent ? palette.onAction : Color.primary)
+      .padding(.horizontal, iconOnly ? 0 : (palette.theme == .apple ? 15 : 18))
+      .frame(minWidth: iconOnly ? 34 : 32, minHeight: palette.theme == .apple ? 32 : 36)
       .contentShape(Capsule())
-      .controlGlass(
-        tint: prominent && active && enabled ? palette.accent : nil, interactive: enabled
-      )
+      .controlSurface(prominent ? .prominent : .secondary)
       .contentShape(.focusEffect, Capsule())
       .opacity(enabled ? (configuration.isPressed ? 0.76 : 1) : 0.45)
   }
