@@ -75,8 +75,8 @@ private func silence() throws -> Data {
   let output = AudioOutput(
     account: account,
     load: { _, buffering in
-      await buffering(0.4)
-      return audio
+      try await buffering(Data(), 0.4)
+      try await buffering(audio, 1)
     })
   defer { output.stop(keeping: nil) }
   var connecting = false
@@ -109,9 +109,9 @@ private func silence() throws -> Data {
   let output = AudioOutput(
     account: AccountStub(),
     load: { id, buffering in
-      await buffering(0.4)
+      try await buffering(Data(), 0.4)
       await probe.begin(id)
-      return audio
+      try await buffering(audio, 1)
     })
   defer {
     probe.finish()
@@ -138,9 +138,9 @@ private func silence() throws -> Data {
   let audio = try silence()
   let output = AudioOutput(
     account: AccountStub(),
-    load: { id, _ in
+    load: { id, buffering in
       await probe.begin(id)
-      return audio
+      try await buffering(audio, 1)
     })
   defer {
     probe.finish()
@@ -215,7 +215,8 @@ private func silence() throws -> Data {
 
 @Test @MainActor func invalidAudioFailsAndCanBeRetried() async throws {
   let audio = try silence()
-  let output = AudioOutput(account: AccountStub(), load: { _, _ in audio })
+  let output = AudioOutput(
+    account: AccountStub(), load: { _, accept in try await accept(audio, 1) })
   defer { output.stop(keeping: nil) }
   var failed = false
   output.start(try song(time: "4:02"), position: 0, volume: 0) { event in
@@ -234,7 +235,8 @@ private func silence() throws -> Data {
 
 @Test @MainActor func nativePlaybackConsumesOnlyThePreparedTrack() async throws {
   let audio = try silence()
-  let output = AudioOutput(account: AccountStub(), load: { _, _ in audio })
+  let output = AudioOutput(
+    account: AccountStub(), load: { _, accept in try await accept(audio, 1) })
   defer { output.stop(keeping: nil) }
   let track = try song()
   output.prepare(track)
@@ -273,7 +275,7 @@ private func silence() throws -> Data {
 @Test @MainActor func signingOutInvalidatesPreparedAudio() async throws {
   let audio = try silence()
   let account = AccountStub()
-  let output = AudioOutput(account: account, load: { _, _ in audio })
+  let output = AudioOutput(account: account, load: { _, accept in try await accept(audio, 1) })
   defer { output.stop(keeping: nil) }
   let track = try song()
   output.prepare(track)
@@ -300,7 +302,7 @@ private func silence() throws -> Data {
     fields["Content-Range"] = range
     let response = try #require(
       HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: fields))
-    return TrackBuffer.completeLength(response)
+    return try? TrackBuffer.validate(response, from: 0, total: nil).total
   }
   #expect(try accepted(size: 150, range: "bytes 0-149/150") == 150)
   #expect(try accepted(size: 150, range: "bytes 0-149/500") == nil)
@@ -310,4 +312,98 @@ private func silence() throws -> Data {
   #expect(try accepted(size: 0, status: 200) == nil)
   #expect(try accepted(size: TrackBuffer.limit, status: 200) == TrackBuffer.limit)
   #expect(try accepted(size: TrackBuffer.limit + 1, status: 200) == nil)
+}
+
+private func streamableAudio() async throws -> Data {
+  let input = try writeSilence()
+  let output = input.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".m4a")
+  defer {
+    try? FileManager.default.removeItem(at: input)
+    try? FileManager.default.removeItem(at: output)
+  }
+  let session = try #require(
+    AVAssetExportSession(asset: AVURLAsset(url: input), presetName: AVAssetExportPresetPassthrough))
+  session.shouldOptimizeForNetworkUse = true
+  if #available(macOS 15, *) {
+    try await session.export(to: output, as: .m4a)
+  } else {
+    session.outputURL = output
+    session.outputFileType = .m4a
+    await session.export()
+  }
+  return try Data(contentsOf: output)
+}
+
+@Test @MainActor func startsFromPrefixAndWaitsForUnbufferedSeek() async throws {
+  let probe = LoadProbe()
+  let audio = try await streamableAudio()
+  let parser = AudioPackets()
+  var cut = 0
+  while parser.duration < 1.2 && cut < audio.count {
+    let end = min(audio.count, cut + 64)
+    try parser.parse(Data(audio[cut..<end]))
+    cut = end
+  }
+  try #require(parser.duration >= 1 && parser.duration < 4)
+  let prefix = audio.prefix(cut)
+  let tail = Data(audio.dropFirst(cut))
+  let output = AudioOutput(
+    account: AccountStub(),
+    load: { id, accept in
+      try await accept(prefix, Double(prefix.count) / Double(audio.count))
+      await probe.begin(id)
+      try await accept(tail, 1)
+    })
+  defer {
+    probe.finish()
+    output.stop(keeping: nil)
+  }
+  var starts = 0
+  var seconds = 0.0
+  var waiting = false
+  var ended = false
+  output.start(try song(), position: 0, volume: 0) { event in
+    switch event {
+    case .position(let value, _, _): seconds = value
+    case .playing: starts += 1
+    case .buffering(let fraction): if fraction != nil && starts > 0 { waiting = true }
+    case .ended: ended = true
+    case .failed(let error): Issue.record("Stream error: \(error)")
+    default: break
+    }
+  }
+  try await eventually { probe.suspended != nil && seconds > 0.1 }
+  #expect(starts == 1)
+  output.seek(to: 4.35)
+  try await eventually { waiting }
+  #expect(!ended)
+  probe.finish()
+  try await eventually { starts == 2 && seconds > 4 }
+  try await eventually { ended }
+}
+
+@Test func partialResponsesMustBeContiguousAndKeepTheSameLength() throws {
+  let url = try #require(URL(string: "https://example.org/audio"))
+  let head = TrackBuffer.initialSize
+  let total = head + 1234
+  func response(_ range: String, _ size: Int) throws -> HTTPURLResponse {
+    try #require(
+      HTTPURLResponse(
+        url: url, statusCode: 206, httpVersion: "HTTP/1.1",
+        headerFields: [
+          "Content-Type": "audio/mp4", "Content-Length": String(size),
+          "Content-Range": "bytes \(range)",
+        ]))
+  }
+  let first = try response("0-\(head-1)/\(total)", head)
+  let next = try response("\(head)-\(total-1)/\(total)", total - head)
+  #expect(try TrackBuffer.validate(first, from: 0, total: nil).end == head)
+  #expect(try TrackBuffer.validate(next, from: head, total: total).end == total)
+  #expect(throws: AudioFailure.self) {
+    try TrackBuffer.validate(next, from: head - 1, total: total)
+  }
+  #expect(throws: AudioFailure.self) {
+    try TrackBuffer.validate(next, from: head, total: total + 1)
+  }
+  #expect(throws: AudioFailure.self) { try TrackBuffer.validate(first, from: head, total: total) }
 }

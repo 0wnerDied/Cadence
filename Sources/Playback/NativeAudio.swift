@@ -1,169 +1,112 @@
 import AVFoundation
 import Music
 
-// Concurrent first-use of AVAudioPlayer can race in the system file-type
-// cache. Serialize decoder setup without blocking controls or the UI.
-actor AudioDecoder {
-  static let shared = AudioDecoder()
-  private init() {}
-
-  func prime(_ data: Data, duration: Int?) -> sending AVAudioPlayer? {
-    guard !Task.isCancelled, data.count <= TrackBuffer.limit,
-      let player = try? AVAudioPlayer(data: data, fileTypeHint: AVFileType.m4a.rawValue),
-      player.duration.isFinite, player.duration > 0, player.duration < Double(Int32.max),
-      player.numberOfChannels > 0
-    else { return nil }
-    if let duration, duration > 0, abs(Double(duration) - player.duration) > 3 { return nil }
-    player.volume = 0
-    guard !Task.isCancelled, player.prepareToPlay() else { return nil }
-    return player
-  }
-}
-
-@MainActor final class NativeAudio: NSObject, AVAudioPlayerDelegate {
-  private struct Update: Sendable {
-    var play: Bool?
+/// Compression, the device clock and the renderer share one serial executor.
+/// An unselected track owns compressed packets but never opens an output device.
+actor NativeAudio {
+  struct Controls: Sendable {
+    var playing = false
+    var volume = 0.0
     var seek: Double?
-    var volume: Float?
   }
 
-  let track: Track
-  private let commands: AsyncStream<Void>.Continuation
-  private var pending = Update()
-  private var level: Float = 0
-  private var worker: Task<Void, Never>?
-  private var clock: Task<Void, Never>?
-  private var send: ((PlaybackEvent) -> Void)?
-  private var requested = false
+  enum Sample: Sendable {
+    case waiting(Double)
+    case position(Double, Double)
+    case ended(Double)
+  }
 
-  init(_ track: Track, player: sending AVAudioPlayer) {
-    self.track = track
-    // Keep one wake-up and the last value of each control. A drag must
-    // never queue hundreds of obsolete seeks behind device startup.
-    let (stream, commands) = AsyncStream.makeStream(
-      of: Void.self, bufferingPolicy: .bufferingNewest(1))
-    self.commands = commands
-    super.init()
-    worker = Task.detached(priority: .userInitiated) { [weak self] in
-      player.delegate = self
-      defer {
-        player.delegate = nil
-        player.stop()
-      }
-      for await _ in stream {
-        guard !Task.isCancelled, let change = await self?.takeUpdate() else { break }
-        if change.play == false { player.pause() }
-        if let time = change.seek { player.currentTime = min(player.duration, max(0, time)) }
-        if change.play == true {
-          // Opening the device may block. A superseded start stays silent.
-          player.volume = 0
-          guard player.play() else {
-            await self?.failed()
-            return
-          }
-          guard !Task.isCancelled else { return }
-          if let level = await self?.startVolume {
-            player.volume = level
-            await self?.started()
-          }
-        } else if let level = change.volume {
-          player.volume = level
-        }
-        await self?.sample(player.currentTime, duration: player.duration)
-      }
+  private let packets = AudioPackets()
+  private let expected: Double?
+  private var renderer: AVSampleBufferAudioRenderer?
+  private var clock: AVSampleBufferRenderSynchronizer?
+  private var cursor = 0
+  private var fraction = 0.0
+  private var target = 0.0
+  private var running = false
+  private var complete: Bool { fraction == 1 }
+
+  init(duration: Int?) {
+    expected = duration.flatMap { $0 > 0 ? Double($0) : nil }
+  }
+
+  func append(_ chunk: Data, fraction: Double) throws -> Bool {
+    try Task.checkCancellation()
+    guard fraction > self.fraction, fraction <= 1 else { throw AudioFailure.incomplete }
+    try packets.parse(chunk)
+    self.fraction = fraction
+    if let expected, packets.duration > expected + 3 { throw AudioFailure.invalidAudio }
+    if complete {
+      guard packets.duration > 0, expected.map({ abs($0 - packets.duration) <= 3 }) ?? true
+      else { throw AudioFailure.invalidAudio }
     }
+    return complete || packets.duration >= 1
   }
 
-  deinit {
-    worker?.cancel()
-    commands.finish()
-    clock?.cancel()
-  }
-
-  private func takeUpdate() -> Update {
-    defer { pending = Update() }
-    return pending
-  }
-
-  private var startVolume: Float? { requested ? level : nil }
-
-  func start(at offset: Double, volume: Double, notify: @escaping (PlaybackEvent) -> Void) {
-    send = notify
-    level = Float(min(1, max(0, volume)))
-    if offset > 0 { pending.seek = offset }
-    play()
-  }
-
-  func play() {
-    requested = true
-    send?(.buffering(fraction: nil))
-    pending.play = true
-    commands.yield()
-  }
-
-  private func started() {
-    guard requested else { return }
-    send?(.playing)
-    clock?.cancel()
-    clock = Task { [weak self] in
-      while !Task.isCancelled {
-        try? await Task.sleep(for: .milliseconds(400))
-        guard !Task.isCancelled, let self else { return }
-        commands.yield()
-      }
+  func sample(_ controls: Controls) throws -> Sample {
+    try Task.checkCancellation()
+    if clock == nil {
+      let output = AVSampleBufferAudioRenderer()
+      output.volume = 0
+      let sync = AVSampleBufferRenderSynchronizer()
+      sync.addRenderer(output)
+      sync.delaysRateChangeUntilHasSufficientMediaData = false
+      renderer = output
+      clock = sync
     }
-  }
-
-  func pause() {
-    requested = false
-    clock?.cancel()
-    pending.play = false
-    commands.yield()
-    send?(.paused)
-  }
-
-  func seek(to seconds: Double) {
-    guard seconds.isFinite else { return }
-    pending.seek = seconds
-    commands.yield()
-  }
-
-  func setVolume(_ value: Double) {
-    level = Float(min(1, max(0, value)))
-    pending.volume = level
-    commands.yield()
-  }
-
-  private func sample(_ seconds: Double, duration: Double) {
-    guard pending.seek == nil else { return }
-    send?(.position(seconds: seconds, duration: duration, seekable: true))
-  }
-
-  private func failed() { send?(.failed(URLError(.cannotDecodeContentData))) }
-
-  nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-    Task { @MainActor [weak self] in
-      guard let self, requested else { return }
-      clock?.cancel()
-      if flag { send?(.ended) } else { failed() }
+    guard let renderer, let clock, renderer.status != .failed else {
+      throw AudioFailure.invalidAudio
     }
-  }
-
-  nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-    Task { @MainActor [weak self] in self?.failed() }
-  }
-
-  func rewind() {
-    send = nil
-    pause()
-    seek(to: 0)
+    try Task.checkCancellation()
+    let duration =
+      complete ? packets.duration : max(packets.duration, expected ?? packets.duration / fraction)
+    if let seek = controls.seek {
+      target = min(duration, max(0, seek))
+      clock.setRate(0, time: CMTime(seconds: target, preferredTimescale: 60000))
+      renderer.flush()
+      cursor = packets.index(at: target)
+      running = false
+    }
+    let level = Float(min(1, max(0, controls.volume)))
+    if renderer.volume != level { renderer.volume = level }
+    if running {
+      let time = clock.currentTime().seconds
+      if time.isFinite { target = max(0, time) }
+    }
+    if running && (!controls.playing || target >= packets.duration) {
+      target = min(target, packets.duration)
+      clock.setRate(0, time: CMTime(seconds: target, preferredTimescale: 60000))
+      running = false
+    }
+    if !controls.playing { return .position(min(target, duration), duration) }
+    if complete && target >= duration { return .ended(duration) }
+    if !complete && !running && packets.duration - target < 0.4 {
+      return .waiting(fraction)
+    }
+    while cursor < packets.buffers.count && renderer.isReadyForMoreMediaData {
+      let buffer = packets.buffers[cursor]
+      let end =
+        cursor + 1 < packets.buffers.count
+        ? packets.buffers[cursor + 1].presentationTimeStamp.seconds : packets.duration
+      if end > target { renderer.enqueue(buffer) }
+      cursor += 1
+    }
+    guard renderer.status != .failed else { throw AudioFailure.invalidAudio }
+    if renderer.status == .unknown { return .waiting(fraction) }
+    if !running {
+      try Task.checkCancellation()
+      clock.setRate(1, time: CMTime(seconds: target, preferredTimescale: 60000))
+      running = true
+    }
+    return .position(target, duration)
   }
 
   func stop() {
-    requested = false
-    clock?.cancel()
-    send = nil
-    worker?.cancel()
-    commands.finish()
+    renderer?.volume = 0
+    clock?.rate = 0
+    renderer?.flush()
+    clock = nil
+    renderer = nil
+    running = false
   }
 }

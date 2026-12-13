@@ -10,29 +10,15 @@ import Music
 }
 
 @MainActor public final class AudioOutput: PlaybackOutput {
-  typealias Loader =
-    @Sendable (String, @escaping @MainActor @Sendable (Double) -> Void) async throws -> Data
-  private typealias Notify = @MainActor (PlaybackEvent) -> Void
-
-  /// A selection can take over the exact lookup or decoder being prepared.
-  /// Only an explicit selection installs a playback callback.
-  private final class Load {
-    let track: Track
-    var task: Task<Void, Never>?
-    var ready: NativeAudio?
-    var phase: PlaybackEvent = .connecting
-    var selection: (offset: Double, notify: Notify)?
-
-    init(_ track: Track) { self.track = track }
-    deinit { task?.cancel() }
-  }
+  typealias Receiver = @Sendable (Data, Double) async throws -> Void
+  typealias Loader = @Sendable (String, @escaping Receiver) async throws -> Void
 
   private let account: any PlaybackAccount
   private let load: Loader
-  private var active: NativeAudio?
-  private var pending: Load?
+  private var active: AudioTrack?
+  private var pending: AudioTrack?
   private var volume = 1.0
-  var nativeReady: Bool { pending?.ready != nil }
+  var nativeReady: Bool { pending?.complete == true }
 
   public static func warmConnections() {
     Task { await PublicAudio.shared.warm() }
@@ -57,7 +43,7 @@ import Music
     guard let track, account.connected, active?.track.id != track.id,
       !ProcessInfo.processInfo.isLowPowerModeEnabled
     else { return }
-    let next = Load(track)
+    let next = AudioTrack(track)
     pending = next
     begin(next)
   }
@@ -68,7 +54,7 @@ import Music
   ) {
     self.volume = volume
     if pending?.track.id != track.id || !account.connected { discard() }
-    let next = pending ?? Load(track)
+    let next = pending ?? AudioTrack(track)
     pending = next
     account.requireSignIn { [weak self, weak next] result in
       guard let self, let next, pending === next else { return }
@@ -78,57 +64,62 @@ import Music
         notify(error is CancellationError ? .cancelled : .failed(error))
       case .success:
         next.selection = (position, notify)
-        if next.ready != nil {
+        if next.ready {
           playIfSelected(next)
         } else {
           notify(next.phase)
-          if next.task == nil { begin(next) }
+          if next.transfer == nil { begin(next) }
         }
       }
     }
   }
 
-  private func begin(_ next: Load) {
-    let track = next.track
-    next.task = Task { [weak self, weak next, load] in
+  private func begin(_ next: AudioTrack) {
+    let id = next.track.id
+    next.transfer = Task { [weak self, weak next, load, audio = next.audio] in
       do {
-        if next?.selection == nil {
-          try await Task.sleep(for: .milliseconds(500))
-        }
+        if next?.selection == nil { try await Task.sleep(for: .milliseconds(500)) }
         try Task.checkCancellation()
-        let data = try await load(track.id) { [weak self, weak next] fraction in
-          guard let self, let next, pending === next else { return }
-          next.phase = .buffering(fraction: fraction)
-          next.selection?.notify(next.phase)
+        try await load(id) { [weak self, weak next] chunk, fraction in
+          try Task.checkCancellation()
+          let ready = chunk.isEmpty ? false : try await audio.append(chunk, fraction: fraction)
+          try Task.checkCancellation()
+          await self?.received(next, ready: ready, fraction: fraction)
         }
-        guard let player = await AudioDecoder.shared.prime(data, duration: track.duration)
-        else { throw AudioFailure.invalidAudio }
-        guard !Task.isCancelled, let self, let next, pending === next else { return }
-        next.task = nil
-        next.ready = NativeAudio(track, player: player)
-        playIfSelected(next)
+        guard next?.complete == true else { throw AudioFailure.incomplete }
+        next?.transfer = nil
       } catch {
-        guard !Task.isCancelled, let self, let next, pending === next else { return }
-        pending = nil
-        next.selection?.notify(.failed(error))
+        guard !Task.isCancelled, let self, let next else { return }
+        if pending === next { pending = nil }
+        let notify = next.selection?.notify
+        next.stop()
+        notify?(.failed(error))
       }
     }
   }
 
-  private func playIfSelected(_ next: Load) {
-    guard let selection = next.selection, let audio = next.ready else { return }
+  private func received(_ next: AudioTrack?, ready: Bool, fraction: Double) {
+    guard let next, active === next || pending === next else { return }
+    next.ready = ready
+    next.complete = fraction == 1
+    guard pending === next else { return }
+    next.phase = .buffering(fraction: fraction)
+    if ready { playIfSelected(next) } else { next.selection?.notify(next.phase) }
+  }
+
+  private func playIfSelected(_ next: AudioTrack) {
+    guard let selection = next.selection, next.ready else { return }
     pending = nil
     guard account.connected else {
-      audio.stop()
+      next.stop()
       return selection.notify(.cancelled)
     }
-    active = audio
-    audio.start(at: selection.offset, volume: volume, notify: selection.notify)
+    active = next
+    next.start(volume: volume)
   }
 
   private func discard() {
-    pending?.task?.cancel()
-    pending?.ready?.stop()
+    pending?.stop()
     pending = nil
   }
 
@@ -146,9 +137,8 @@ import Music
     if track == nil { Self.releaseConnections() }
     if let item = active, item.track.id == track?.id, account.connected {
       discard()
-      item.rewind()
-      pending = Load(item.track)
-      pending?.ready = item
+      item.deselect()
+      pending = item
     } else {
       active?.stop()
       if pending?.track.id != track?.id || !account.connected { discard() }
