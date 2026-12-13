@@ -68,7 +68,7 @@ public enum Phase: Equatable, Sendable {
   public var volume: Double = 1 {
     didSet {
       let level = min(1, max(0, volume))
-      account.setVolume(level)
+      output.setVolume(level)
     }
   }
   public var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
@@ -79,7 +79,7 @@ public enum Phase: Equatable, Sendable {
     !playOrder.isEmpty && (loop == .queue || cursor + 1 < playOrder.count)
   }
 
-  private let account: any AccountPlayback
+  private let output: any PlaybackOutput
   private var attached = false
   @ObservationIgnored private var shuffledRestart: Int?
   @ObservationIgnored public var preloadingSuspended = false {
@@ -95,10 +95,10 @@ public enum Phase: Equatable, Sendable {
   @ObservationIgnored private var deadline: Task<Void, Never>?
   @ObservationIgnored private var commands: [(MPRemoteCommand, Any)] = []
 
-  public init(client: MusicClient, library: Library, account: any AccountPlayback) {
+  public init(client: MusicClient, library: Library, output: any PlaybackOutput) {
     self.client = client
     self.library = library
-    self.account = account
+    self.output = output
     if let snapshot = library.lastPlayback() {
       restore(snapshot)
     }
@@ -260,12 +260,12 @@ public enum Phase: Equatable, Sendable {
     switch phase {
     case .playing, .resolving, .buffering, .signingIn, .selecting:
       requested = false
-      if attached { account.pause() } else { detachItem() }
+      if attached { output.pause() } else { detachItem() }
       phase = .paused
     case .paused where attached:
       requested = true
       phase = .buffering
-      account.play()
+      output.play()
     case .paused, .failed:
       load(resuming: timeline.elapsed)
       return
@@ -280,7 +280,7 @@ public enum Phase: Equatable, Sendable {
     let seconds = min(max(target, 0), timeline.duration)
     if phase == .ended { phase = .paused }
     timeline.elapsed = seconds
-    if attached { account.seek(to: seconds) }
+    if attached { output.seek(to: seconds) }
     updateNowPlaying()
   }
 
@@ -303,19 +303,19 @@ public enum Phase: Equatable, Sendable {
   private func refreshPreparation() {
     // During account restoration the pending page belongs to the current track.
     guard attached else { return }
-    if preloadingSuspended { return account.prepare(nil) }
-    if loop == .track { return account.prepare(current) }
-    guard canAdvance else { return account.prepare(nil) }
+    if preloadingSuspended { return output.prepare(nil) }
+    if loop == .track { return output.prepare(current) }
+    guard canAdvance else { return output.prepare(nil) }
     let next = cursor + 1
     if next < playOrder.count {
-      account.prepare(queue[playOrder[next]])
+      output.prepare(queue[playOrder[next]])
     } else if shuffle, queue.count > 1 {
       // Reserve only the first choice of the next round, even across pause/resume.
       let restart = shuffledRestart ?? playOrder[Int.random(in: 0..<cursor)]
       shuffledRestart = restart
-      account.prepare(queue[restart])
+      output.prepare(queue[restart])
     } else {
-      account.prepare(queue.first)
+      output.prepare(queue.first)
     }
   }
 
@@ -327,7 +327,7 @@ public enum Phase: Equatable, Sendable {
     generation = UUID()
     attached = false
     shuffledRestart = nil
-    account.stop(keeping: track)
+    output.stop(keeping: track)
   }
 
   private func load(resuming position: Double = 0) {
@@ -351,7 +351,7 @@ public enum Phase: Equatable, Sendable {
   private func start(_ current: Track, position: Double) {
     phase = .signingIn
     let revision = generation
-    account.start(current, position: position, volume: volume) { [weak self] event in
+    output.start(current, position: position, volume: volume) { [weak self] event in
       guard let self, self.generation == revision else { return }
       self.handle(event)
     }
@@ -365,9 +365,11 @@ public enum Phase: Equatable, Sendable {
     updateNowPlaying()
   }
 
-  private func handle(_ event: AccountEvent) {
+  private func handle(_ event: PlaybackEvent) {
     switch event {
     case .connecting:
+      attached = false
+      canSeek = false
       phase = .resolving
     case .buffering:
       if requested { phase = .buffering }

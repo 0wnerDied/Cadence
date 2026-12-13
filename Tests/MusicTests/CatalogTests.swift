@@ -232,14 +232,14 @@ import Testing
 }
 
 @Test @MainActor func preparesAndConsumesTheNextTrackBeforeAnyTimeSample() throws {
-  final class Output: AccountPlayback {
-    var event: (@MainActor (AccountEvent) -> Void)?
+  final class Output: PlaybackOutput {
+    var event: (@MainActor (PlaybackEvent) -> Void)?
     var prepared: Track?
     var reused: Track?
 
     func start(
       _ track: Track, position: Double, volume: Double,
-      notify: @escaping @MainActor (AccountEvent) -> Void
+      notify: @escaping @MainActor (PlaybackEvent) -> Void
     ) {
       reused = prepared == track ? track : nil
       prepared = nil
@@ -262,7 +262,7 @@ import Testing
   let defaults = try #require(UserDefaults(suiteName: suite))
   defer { defaults.removePersistentDomain(forName: suite) }
   let output = Output()
-  let player = Player(client: MusicClient(), library: Library(defaults: defaults), account: output)
+  let player = Player(client: MusicClient(), library: Library(defaults: defaults), output: output)
   defer { player.shutdown() }
   let songs = try ["yKNxeF4KMsY", "YhiQDARUJ7Y", "dvgZkm1xWPE"].map { id in
     try #require(Track.fromMusicPage(id: id, title: id, artist: "", image: nil))
@@ -301,10 +301,10 @@ import Testing
 }
 
 @Test @MainActor func restoresBatchEditsInShuffledPlaybackOrder() throws {
-  final class PausedOutput: AccountPlayback {
+  final class PausedOutput: PlaybackOutput {
     func start(
       _ track: Track, position: Double, volume: Double,
-      notify: @escaping @MainActor (AccountEvent) -> Void
+      notify: @escaping @MainActor (PlaybackEvent) -> Void
     ) {
       Issue.record("Editing a paused queue started playback")
     }
@@ -329,7 +329,7 @@ import Testing
     """
   defaults.set(Data(saved.utf8), forKey: "lastPlayback")
   func open() -> Player {
-    Player(client: MusicClient(), library: Library(defaults: defaults), account: PausedOutput())
+    Player(client: MusicClient(), library: Library(defaults: defaults), output: PausedOutput())
   }
 
   let player = open()

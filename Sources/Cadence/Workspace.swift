@@ -74,7 +74,8 @@ enum TrackSource {
   init(account: Account = Account(), library: Library = Library()) {
     self.account = account
     playback = MusicOutput(account: account)
-    player = Player(client: MusicClient(), library: library, account: playback)
+    let output = AudioOutput(website: playback) { [weak account] in account?.connected == true }
+    player = Player(client: MusicClient(), library: library, output: output)
     account.disconnected = { [weak player, weak editor] in
       editor?.reset()
       player?.disconnectAccount()
@@ -93,8 +94,6 @@ enum TrackSource {
       recent.removeAll()
       account.profile?.clearPreviews()
       artists.discardCachedSongs()
-    }
-    if level.contains(.critical) {
       player.preloadingSuspended = true
     } else if level.contains(.normal) {
       player.preloadingSuspended = false

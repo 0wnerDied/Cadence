@@ -2,14 +2,14 @@ import Music
 import Playback
 import WebKit
 
-@MainActor @Observable final class MusicOutput: NSObject, AccountPlayback, WKScriptMessageHandler {
+@MainActor @Observable final class MusicOutput: NSObject, PlaybackOutput, WKScriptMessageHandler {
   let account: Account
   private(set) var page: MusicPage?
   enum Notice { case sponsored, needsAction }
   private(set) var notice: Notice?
   var showingSite = false
   @ObservationIgnored private var task: Task<Void, Never>?
-  @ObservationIgnored private var receive: (@MainActor (AccountEvent) -> Void)?
+  @ObservationIgnored private var receive: (@MainActor (PlaybackEvent) -> Void)?
   @ObservationIgnored private var volume: Double = 1
   @ObservationIgnored private var listening = false
   @ObservationIgnored private var upcoming: (id: String, page: MusicPage)?
@@ -45,7 +45,7 @@ import WebKit
 
   func start(
     _ track: Track, position: Double, volume: Double,
-    notify: @escaping @MainActor (AccountEvent) -> Void
+    notify: @escaping @MainActor (PlaybackEvent) -> Void
   ) {
     self.volume = volume
     receive = notify

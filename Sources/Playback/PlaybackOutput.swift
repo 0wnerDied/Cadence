@@ -1,7 +1,7 @@
 import Foundation
 import Music
 
-public enum AccountEvent {
+public enum PlaybackEvent {
   case connecting
   case buffering
   case playing
@@ -13,10 +13,10 @@ public enum AccountEvent {
   case failed(Error)
 }
 
-@MainActor public protocol AccountPlayback: AnyObject {
+@MainActor public protocol PlaybackOutput: AnyObject {
   func start(
     _ track: Track, position: Double, volume: Double,
-    notify: @escaping @MainActor (AccountEvent) -> Void)
+    notify: @escaping @MainActor (PlaybackEvent) -> Void)
   func play()
   func pause()
   func seek(to seconds: Double)
