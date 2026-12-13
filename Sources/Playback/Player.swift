@@ -30,7 +30,6 @@ public enum Phase: Equatable, Sendable {
     didSet {
       guard phase != oldValue else { return }
       deadline?.cancel()
-      if phase == .paused { account.prepare(nil) }
       if phase.waiting {
         deadline = Task { [weak self] in
           try? await Task.sleep(for: .seconds(28))
@@ -82,6 +81,7 @@ public enum Phase: Equatable, Sendable {
 
   private let account: any AccountPlayback
   private var attached = false
+  @ObservationIgnored private var shuffledRestart: Int?
   private var requested = false
   // A ranking request may span a track change, but never a replacement queue.
   public private(set) var queueID = UUID()
@@ -157,6 +157,7 @@ public enum Phase: Equatable, Sendable {
   }
 
   private func insert(_ tracks: [Track], at position: QueuePosition) {
+    shuffledRestart = nil
     let offset = position == .next ? index + 1 : queue.count
     queue.insert(contentsOf: tracks, at: offset)
     if shuffle && position == .next {
@@ -171,6 +172,7 @@ public enum Phase: Equatable, Sendable {
 
   public func remove(_ offset: Int) {
     guard offset != index, let source = playOrder.firstIndex(of: offset) else { return }
+    shuffledRestart = nil
     queue.remove(at: offset)
     if source < cursor { cursor -= 1 }
     if shuffle {
@@ -231,7 +233,7 @@ public enum Phase: Equatable, Sendable {
     if cursor + 1 < playOrder.count {
       cursor += 1
     } else if shuffle && queue.count > 1 {
-      resetOrder(startingAt: index)
+      resetOrder(startingAt: index, next: shuffledRestart)
       cursor = 1
     } else {
       cursor = 0
@@ -273,38 +275,41 @@ public enum Phase: Equatable, Sendable {
     let seconds = min(max(target, 0), timeline.duration)
     if phase == .ended { phase = .paused }
     timeline.elapsed = seconds
-    if attached {
-      account.seek(to: seconds)
-      refreshPreparation()
-    }
+    if attached { account.seek(to: seconds) }
     updateNowPlaying()
   }
 
-  private func resetOrder(startingAt offset: Int) {
+  private func resetOrder(startingAt offset: Int, next: Int? = nil) {
     var order = Array(queue.indices)
     if shuffle, !order.isEmpty {
       order.swapAt(0, offset)
-      order[1...].shuffle()
+      if let next, let slot = order.dropFirst().firstIndex(of: next) {
+        order.swapAt(1, slot)
+        order[2...].shuffle()
+      } else {
+        order[1...].shuffle()
+      }
     }
+    shuffledRestart = nil
     playOrder = order
     cursor = shuffle ? 0 : offset
   }
 
-  // Each prepared track holds an entire WebKit document until handoff.
-  private var nearEnd: Bool {
-    timeline.duration > 0 && timeline.duration - timeline.elapsed <= 20
-  }
-
   private func refreshPreparation() {
+    // During account restoration the pending page belongs to the current track.
     guard attached else { return }
+    if loop == .track { return account.prepare(current) }
+    guard canAdvance else { return account.prepare(nil) }
     let next = cursor + 1
-    if phase == .playing, nearEnd, loop != .track, canAdvance,
-      next < playOrder.count || !shuffle, queue.count > 1
-    {
-      let offset = playOrder[next < playOrder.count ? next : 0]
-      account.prepare(queue[offset])
+    if next < playOrder.count {
+      account.prepare(queue[playOrder[next]])
+    } else if shuffle, queue.count > 1 {
+      // Reserve only the first choice of the next round, even across pause/resume.
+      let restart = shuffledRestart ?? playOrder[Int.random(in: 0..<cursor)]
+      shuffledRestart = restart
+      account.prepare(queue[restart])
     } else {
-      account.prepare(nil)
+      account.prepare(queue.first)
     }
   }
 
@@ -315,6 +320,7 @@ public enum Phase: Equatable, Sendable {
     canSeek = false
     generation = UUID()
     attached = false
+    shuffledRestart = nil
     account.stop(keeping: track)
   }
 
@@ -382,10 +388,8 @@ public enum Phase: Equatable, Sendable {
       guard (0...Double(Int32.max)).contains(duration), (0...duration).contains(seconds) else {
         return
       }
-      let wasNearEnd = nearEnd
       timeline.elapsed = seconds
       if timeline.duration != duration { timeline.duration = duration }
-      if wasNearEnd != nearEnd { refreshPreparation() }
       guard canSeek != seekable else { return }
       canSeek = seekable
     case .ended:

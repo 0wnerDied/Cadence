@@ -231,6 +231,70 @@ import Testing
   #expect(defaults.data(forKey: "likedTracks") == truncated)
 }
 
+@Test @MainActor func preparesAndConsumesTheNextTrackBeforeAnyTimeSample() throws {
+  final class Output: AccountPlayback {
+    var event: (@MainActor (AccountEvent) -> Void)?
+    var prepared: Track?
+    var reused: Track?
+
+    func start(
+      _ track: Track, position: Double, volume: Double,
+      notify: @escaping @MainActor (AccountEvent) -> Void
+    ) {
+      reused = prepared == track ? track : nil
+      prepared = nil
+      event = notify
+      notify(.playing)
+    }
+
+    func prepare(_ track: Track?) { prepared = track }
+    func stop(keeping track: Track?) {
+      if prepared != track { prepared = nil }
+      event = nil
+    }
+    func play() { event?(.playing) }
+    func pause() { event?(.paused) }
+    func seek(to seconds: Double) {}
+    func setVolume(_ volume: Double) {}
+  }
+
+  let suite = "CadenceTests-" + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let output = Output()
+  let player = Player(client: MusicClient(), library: Library(defaults: defaults), account: output)
+  defer { player.shutdown() }
+  let songs = try ["yKNxeF4KMsY", "YhiQDARUJ7Y", "dvgZkm1xWPE"].map { id in
+    try #require(Track.fromMusicPage(id: id, title: id, artist: "", image: nil))
+  }
+
+  player.play(songs)
+  #expect(output.prepared == songs[1])
+  output.event?(.position(seconds: 235, duration: 240, seekable: true))
+  player.seek(to: 5)
+  player.toggle()
+  #expect(output.prepared == songs[1])
+  player.move(2, .up)
+  #expect(output.prepared == songs[2])
+  player.next()
+  #expect(output.reused == songs[2])
+  player.loop = .track
+  output.event?(.ended)
+  #expect(output.reused == songs[2])
+
+  player.loop = .queue
+  player.shuffle = true
+  for _ in 1..<songs.count { player.next() }
+  let first = try #require(output.prepared)
+  #expect(first != player.current)
+  player.toggle()
+  player.toggle()
+  output.event?(.ended)
+  #expect(output.reused == first)
+  player.clearQueue()
+  #expect(output.prepared == nil)
+}
+
 @Test @MainActor func restoresBatchEditsInShuffledPlaybackOrder() throws {
   final class PausedOutput: AccountPlayback {
     func start(
