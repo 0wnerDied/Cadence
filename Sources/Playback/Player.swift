@@ -30,6 +30,7 @@ public enum Phase: Equatable, Sendable {
     didSet {
       guard phase != oldValue else { return }
       deadline?.cancel()
+      if phase == .paused { account.prepare(nil) }
       if phase.waiting {
         deadline = Task { [weak self] in
           try? await Task.sleep(for: .seconds(28))
@@ -272,7 +273,10 @@ public enum Phase: Equatable, Sendable {
     let seconds = min(max(target, 0), timeline.duration)
     if phase == .ended { phase = .paused }
     timeline.elapsed = seconds
-    if attached { account.seek(to: seconds) }
+    if attached {
+      account.seek(to: seconds)
+      refreshPreparation()
+    }
     updateNowPlaying()
   }
 
@@ -286,9 +290,15 @@ public enum Phase: Equatable, Sendable {
     cursor = shuffle ? 0 : offset
   }
 
+  // Each prepared track holds an entire WebKit document until handoff.
+  private var nearEnd: Bool {
+    timeline.duration > 0 && timeline.duration - timeline.elapsed <= 20
+  }
+
   private func refreshPreparation() {
+    guard attached else { return }
     let next = cursor + 1
-    if phase == .playing || phase == .paused, attached, canAdvance,
+    if phase == .playing, nearEnd, loop != .track, canAdvance,
       next < playOrder.count || !shuffle, queue.count > 1
     {
       let offset = playOrder[next < playOrder.count ? next : 0]
@@ -315,7 +325,6 @@ public enum Phase: Equatable, Sendable {
     timeline.elapsed = position
     if position == 0 { timeline.duration = Double(current.duration ?? 0) }
     requested = true
-    // Leave the first skip and automatic advance on the preloaded path.
     // Only coalesce selections that interrupt an unfinished load.
     guard replacing else { return start(current, position: position) }
     phase = .selecting
@@ -373,8 +382,10 @@ public enum Phase: Equatable, Sendable {
       guard (0...Double(Int32.max)).contains(duration), (0...duration).contains(seconds) else {
         return
       }
+      let wasNearEnd = nearEnd
       timeline.elapsed = seconds
-      timeline.duration = duration
+      if timeline.duration != duration { timeline.duration = duration }
+      if wasNearEnd != nearEnd { refreshPreparation() }
       guard canSeek != seekable else { return }
       canSeek = seekable
     case .ended:
