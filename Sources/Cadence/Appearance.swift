@@ -32,37 +32,18 @@ enum Appearance: String, CaseIterable {
 enum Theme: String, CaseIterable {
   case apple, spotify, material
 
-  var name: String {
+  private func value<T>(apple: T, spotify: T, material: T) -> T {
     switch self {
-    case .apple: "Apple Music"
-    case .spotify: "Spotify"
-    case .material: "Material Design"
+    case .apple: apple
+    case .spotify: spotify
+    case .material: material
     }
   }
 
-  var radius: CGFloat {
-    switch self {
-    case .apple: 11
-    case .spotify: 8
-    case .material: 24
-    }
-  }
-
-  var railWidth: CGFloat {
-    switch self {
-    case .apple: 74
-    case .spotify: 88
-    case .material: 76
-    }
-  }
-
-  var spacing: CGFloat {
-    switch self {
-    case .apple: 20
-    case .spotify: 16
-    case .material: 18
-    }
-  }
+  var name: String { value(apple: "Apple Music", spotify: "Spotify", material: "Material Design") }
+  var radius: CGFloat { value(apple: 11, spotify: 8, material: 24) }
+  var railWidth: CGFloat { value(apple: 74, spotify: 88, material: 76) }
+  var spacing: CGFloat { value(apple: 20, spotify: 16, material: 18) }
 
   var heading: Font {
     switch self {
@@ -81,75 +62,55 @@ enum Theme: String, CaseIterable {
   }
 }
 
-struct Palette: Equatable {
+final class Palette: Equatable, Sendable {
+  static let standard = Palette(theme: .apple, mode: .light)
+
+  static func == (lhs: Palette, rhs: Palette) -> Bool {
+    lhs.theme == rhs.theme && lhs.mode == rhs.mode
+  }
+
   let theme: Theme
   let mode: ColorScheme
 
-  private func color(light: Int, dark: Int) -> Color {
-    let value = mode == .dark ? dark : light
-    return Color(
-      red: Double((value >> 16) & 0xff) / 255,
-      green: Double((value >> 8) & 0xff) / 255,
-      blue: Double(value & 0xff) / 255)
-  }
+  let base, surface, accent, container, selected, onSelected, action: Color
 
-  var base: Color {
-    switch theme {
-    case .apple: color(light: 0xf5f5f7, dark: 0x1d1d20)
-    case .spotify: color(light: 0xf0f1f2, dark: 0x000000)
-    case .material: color(light: 0xf3eef9, dark: 0x16141c)
+  init(theme: Theme, mode: ColorScheme) {
+    self.theme = theme
+    self.mode = mode
+    func color(_ light: Int, _ dark: Int) -> Color {
+      let value = mode == .dark ? dark : light
+      return Color(
+        red: Double((value >> 16) & 0xff) / 255,
+        green: Double((value >> 8) & 0xff) / 255,
+        blue: Double(value & 0xff) / 255)
     }
-  }
-
-  var surface: Color {
     switch theme {
-    case .apple: color(light: 0xffffff, dark: 0x151517)
-    case .spotify: color(light: 0xffffff, dark: 0x121212)
-    case .material: color(light: 0xfffbff, dark: 0x211e27)
+    case .apple:
+      base = color(0xf5f5f7, 0x1d1d20)
+      surface = color(0xffffff, 0x151517)
+      accent = color(0xd92342, 0xff526b)
+      container = color(0xe6e6eb, 0x35353a)
+      selected = color(0xfbe0e6, 0x4c2530)
+      onSelected = accent
+    case .spotify:
+      base = color(0xf0f1f2, 0x000000)
+      surface = color(0xffffff, 0x121212)
+      accent = color(0x087d3e, 0x1ed760)
+      container = color(0xe1e3e5, 0x292929)
+      selected = color(0x171717, 0xffffff)
+      onSelected = color(0xffffff, 0x111111)
+    case .material:
+      base = color(0xf3eef9, 0x16141c)
+      surface = color(0xfffbff, 0x211e27)
+      accent = color(0x6447a5, 0xd0bcff)
+      container = color(0xe9e2f1, 0x35313e)
+      selected = color(0xe7dcff, 0x503c74)
+      onSelected = color(0x412875, 0xf3ebff)
     }
+    action = theme == .spotify ? Color(red: 0.12, green: 0.84, blue: 0.38) : accent
   }
 
-  var accent: Color {
-    switch theme {
-    case .apple: color(light: 0xd92342, dark: 0xff526b)
-    case .spotify: color(light: 0x087d3e, dark: 0x1ed760)
-    case .material: color(light: 0x6447a5, dark: 0xd0bcff)
-    }
-  }
-
-  var onAccent: Color {
-    if theme == .apple || mode == .light { return .white }
-    return surface
-  }
-
-  var container: Color {
-    switch theme {
-    case .apple: color(light: 0xe6e6eb, dark: 0x35353a)
-    case .spotify: color(light: 0xe1e3e5, dark: 0x292929)
-    case .material: color(light: 0xe9e2f1, dark: 0x35313e)
-    }
-  }
-
-  var selected: Color {
-    switch theme {
-    case .apple: color(light: 0xfbe0e6, dark: 0x4c2530)
-    case .spotify: color(light: 0x171717, dark: 0xffffff)
-    case .material: color(light: 0xe7dcff, dark: 0x503c74)
-    }
-  }
-
-  var onSelected: Color {
-    switch theme {
-    case .apple: accent
-    case .spotify: color(light: 0xffffff, dark: 0x111111)
-    case .material: color(light: 0x412875, dark: 0xf3ebff)
-    }
-  }
-
-  var action: Color {
-    theme == .spotify ? Color(red: 0.12, green: 0.84, blue: 0.38) : accent
-  }
-
+  var onAccent: Color { theme == .apple || mode == .light ? .white : surface }
   var onAction: Color { theme == .spotify ? .black : onAccent }
 
   var backdrop: LinearGradient {
@@ -161,7 +122,7 @@ struct Palette: Equatable {
 }
 
 extension EnvironmentValues {
-  @Entry var palette = Palette(theme: .apple, mode: .light)
+  @Entry var palette = Palette.standard
 }
 
 struct InterfaceLanguageMenu: View {
