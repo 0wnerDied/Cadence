@@ -22,7 +22,7 @@ open dist/Cadence.app
 
 在 macOS 15 及以上版本，手动滚动歌词后可点按「回到当前歌词」恢复跟随。歌词设置可调整时间，也可打开 UTF-8 编码的 Lyricify Lines、Lyricify Syllable 或 LRC 文件。文件上限为 1 MB。
 
-打开歌词时，Cadence 默认用歌名和艺人名向 [LRCLIB](https://lrclib.net/) 匹配同步歌词。可在歌词设置中关闭匹配。未匹配到同步歌词时使用 YouTube Music 提供的歌词。
+打开歌词时，Cadence 默认用歌名和艺人名向 [LRCLIB](https://lrclib.net/) 匹配同步歌词。可在歌词设置中关闭匹配。匹配较慢时会同时请求 YouTube Music 歌词。可用的纯文本会先显示，有同步歌词后自动跟随播放。
 
 搜索框固定在窗口顶部中央。点按搜索框或按 ⌘F 开始输入。点按其他位置可退出输入并保留搜索词。
 
@@ -48,7 +48,9 @@ open dist/Cadence.app
 
 正常退出时，Cadence 在本机保存当前队列、进度、循环模式和音量。重新打开后保持暂停，按空格继续播放。
 
-右上角调色盘提供 Apple Music、Spotify 和 Material Design 主题。旁边的外观菜单支持跟随系统、浅色和深色。默认使用 Apple Music 主题并跟随系统外观。设置保存在这台 Mac 上。
+右上角调色盘可切换主题。默认的 Apple Music 主题在 macOS 26 及以上使用玻璃控件。Spotify 使用平面工具栏和绿色强调色。Material Design 使用下划线标签、色调按钮和分段滑轨。三套主题的侧栏均只显示图标，悬停可查看名称。
+
+旁边的外观菜单可选择跟随系统、浅色或深色。主题和外观分别保存在这台 Mac 上。切换效果遵循系统的「减少动态效果」与「降低透明度」设置。
 
 在菜单栏选择「Cadence → 界面语言」，或从右上角的外观菜单进入。界面可跟随系统，也可切换为简体中文或 English。YouTube Music 提供的内容保留原语言。
 
