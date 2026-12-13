@@ -81,7 +81,7 @@ struct MainWindow: View {
     }
     .onAppear { workspace.account.restore() }
     .onChange(of: workspace.account.connected) { _, connected in
-      if !connected { workspace.forgetAccountViews() }
+      if connected { AudioOutput.warmConnections() } else { workspace.forgetAccountViews() }
     }
     .alert(
       "Could not load top songs",

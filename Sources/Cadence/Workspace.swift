@@ -93,6 +93,7 @@ enum TrackSource {
       account.profile?.clearPreviews()
       artists.discardCachedSongs()
       player.preloadingSuspended = true
+      AudioOutput.releaseConnections()
     } else if level.contains(.normal) {
       player.preloadingSuspended = false
     }
@@ -165,6 +166,9 @@ enum TrackSource {
   func visit(_ next: Route) {
     collapsePlayer()
     guard next != route else { return }
+    if account.connected && !player.active && !player.preloadingSuspended {
+      AudioOutput.warmConnections()
+    }
     ahead.removeAll()
     path.append(route)
     if path.count > 40 { path.removeFirst() }

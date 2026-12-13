@@ -34,6 +34,14 @@ import Music
   private var volume = 1.0
   var nativeReady: Bool { pending?.ready != nil }
 
+  public static func warmConnections() {
+    Task { await PublicAudio.shared.warm() }
+  }
+
+  public static func releaseConnections() {
+    Task { await PublicAudio.shared.release() }
+  }
+
   public convenience init(account: any PlaybackAccount) {
     self.init(account: account, load: TrackBuffer.load)
   }
@@ -135,6 +143,7 @@ import Music
 
   public func stop(keeping track: Track?) {
     account.cancelPendingPlayback()
+    if track == nil { Self.releaseConnections() }
     if let item = active, item.track.id == track?.id, account.connected {
       discard()
       item.rewind()

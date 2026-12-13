@@ -22,7 +22,7 @@ enum TrackBuffer {
     async throws
     -> Data
   {
-    guard let url = await PublicAudio.resolve(id) else { throw AudioFailure.unavailable }
+    guard let url = await PublicAudio.shared.resolve(id) else { throw AudioFailure.unavailable }
     try Task.checkCancellation()
     await buffering(0)
     let config = URLSessionConfiguration.ephemeral
