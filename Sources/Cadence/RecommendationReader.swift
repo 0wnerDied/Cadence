@@ -1,6 +1,8 @@
 import Music
 
 extension LibraryReader {
+  private typealias Carousel = (title: String, rows: [[String: String]])
+
   func recommendations(on page: MusicPage, from offset: Int) async throws -> Batch {
     let batchSize = 4
     let data = try await page.read(
@@ -9,14 +11,23 @@ extension LibraryReader {
       let end = data["end"] as? Int, end >= offset, end - offset == blocks.count,
       let more = data["more"] as? Bool, !more || end > offset
     else { throw MusicError.invalidResponse }
-    let shelves = blocks.flatMap { block -> [Shelf] in
+    let carousels = blocks.compactMap { block -> Carousel? in
       guard let title = block["title"] as? String,
         let items = block["items"] as? [[String: String]]
-      else { return [] }
-      return Shelf.recommendations(title: title, rows: items)
+      else { return nil }
+      return (title, items)
     }
     if !more { close() }
+    let shelves = try await Self.decodeShelves(carousels)
+    try Task.checkCancellation()
     return Batch(items: .shelves(shelves), next: more ? end : nil, editable: false)
+  }
+
+  private nonisolated static func decodeShelves(_ carousels: [Carousel]) async throws -> [Shelf] {
+    try carousels.flatMap { carousel in
+      try Task.checkCancellation()
+      return Shelf.recommendations(title: carousel.title, rows: carousel.rows)
+    }
   }
 
   private static let readSections = """

@@ -1,6 +1,6 @@
 import Foundation
 
-public actor MusicClient {
+public final class MusicClient: Sendable {
   private let session: URLSession
   private let language: String?
   private static let music = "https://music.youtube.com"
@@ -128,7 +128,9 @@ public actor MusicClient {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue(origin, forHTTPHeaderField: "Origin")
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
-    return try Node(data: await download(request, limit: 16 * 1024 * 1024))
+    let root = try Node(data: await download(request, limit: 16 * 1024 * 1024))
+    try Task.checkCancellation()
+    return root
   }
 
   private func download(_ request: URLRequest, limit: Int) async throws -> Data {

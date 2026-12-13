@@ -1,6 +1,6 @@
 import Foundation
 
-// Keep renderer-specific fields inside the catalog actor.
+// Keep renderer-specific fields local to the request that decoded them.
 struct Node {
   private let value: Any?
 

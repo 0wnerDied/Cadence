@@ -46,7 +46,7 @@ enum LibraryFeed: Hashable {
   func read(_ source: LibraryFeed, from offset: Int, store: WKWebsiteDataStore) async throws
     -> Batch
   {
-    guard let url = source.url else { throw MusicError.invalidResponse }
+    guard offset >= 0, let url = source.url else { throw MusicError.invalidResponse }
     if offset == 0 {
       close()
       let page = MusicPage(url: url, store: store)
@@ -69,23 +69,32 @@ enum LibraryFeed: Hashable {
     if !more { close() }
     let next = more ? end : nil
     if source == .albums || source == .artists {
-      let links = rows.compactMap { row -> CollectionLink? in
-        guard let id = row["id"], let title = row["title"] else { return nil }
-        return CollectionLink.libraryItem(
-          id: id, title: title, subtitle: row["subtitle"] ?? "", image: row["image"])
-      }
+      let links = try await Self.decodeCollections(rows)
+      try Task.checkCancellation()
       if end > offset && links.isEmpty && !more { throw MusicError.invalidResponse }
       return Batch(items: .collections(links), next: next, editable: false)
     }
-    let tracks = await Self.decodeTracks(rows)
+    let tracks = try await Self.decodeTracks(rows)
     try Task.checkCancellation()
     if end > offset && tracks.isEmpty && !more { throw MusicError.invalidResponse }
     return Batch(
       items: .tracks(tracks), next: next, editable: data["editable"] as? Bool == true)
   }
 
-  private nonisolated static func decodeTracks(_ rows: [[String: String]]) async -> [Track] {
-    rows.compactMap { row -> Track? in
+  private nonisolated static func decodeCollections(_ rows: [[String: String]]) async throws
+    -> [CollectionLink]
+  {
+    try rows.compactMap { row -> CollectionLink? in
+      try Task.checkCancellation()
+      guard let id = row["id"], let title = row["title"] else { return nil }
+      return CollectionLink.libraryItem(
+        id: id, title: title, subtitle: row["subtitle"] ?? "", image: row["image"])
+    }
+  }
+
+  private nonisolated static func decodeTracks(_ rows: [[String: String]]) async throws -> [Track] {
+    try rows.compactMap { row -> Track? in
+      try Task.checkCancellation()
       guard let id = row["id"], let title = row["title"] else { return nil }
       return Track.fromMusicPage(
         id: id, title: title, artist: row["artist"] ?? "", image: row["image"],
