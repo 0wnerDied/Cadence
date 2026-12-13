@@ -47,7 +47,7 @@ struct RollingLyrics: View {
         )
         .onLyricScroll { browsing = true }
         .background {
-          PlaybackClock(offset: offset) { time in
+          PlaybackClock(offset: offset, next: { lyrics.position(at: $0).nextChange }) { time in
             Color.clear.onChange(of: lyrics.position(at: time), initial: true) { _, value in
               let initial = position == nil
               let needsScroll = position?.anchor != value.anchor
@@ -98,7 +98,12 @@ private struct LyricLabel: View {
   var body: some View {
     Group {
       if active && !line.words.isEmpty {
-        PlaybackClock(offset: offset) { time in
+        PlaybackClock(
+          offset: offset,
+          next: { time in
+            line.words.first { $0.start > time }?.start ?? .infinity
+          }
+        ) { time in
           let count = line.words.prefix { $0.start <= time }.count
           HighlightedWords(line: line, count: count, tint: palette.accent).equatable()
         }
@@ -131,20 +136,26 @@ private struct HighlightedWords: View, Equatable {
   }
 }
 
-// Interpolate only between media samples. A stalled player cannot run
-// the lyrics ahead indefinitely, and pause and seek take effect directly.
+// Stop extrapolating if media samples stall. A new sample, pause or seek
+// replaces the pending boundary without running a display clock.
 private struct PlaybackClock<Content: View>: View {
   @Environment(Player.self) private var player
+  @State private var tick = Date.now
   let offset: Double
+  let next: (Double) -> Double
   @ViewBuilder let content: (Double) -> Content
 
   var body: some View {
     let playing = player.phase == .playing
-    let elapsed = player.timeline.elapsed
+    let base = player.timeline.elapsed + offset
     let sampled = player.timeline.sampledAt
-    TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing)) { tick in
-      let delta = playing ? max(0, min(0.6, tick.date.timeIntervalSince(sampled))) : 0
-      content(elapsed + delta + offset)
+    let time = base + (playing ? min(0.6, max(0, tick.timeIntervalSince(sampled))) : 0)
+    let delay = playing ? next(time) - base : .infinity
+    let deadline = delay <= 0.6 ? sampled.addingTimeInterval(delay) : nil
+    content(time).task(id: deadline) {
+      guard let deadline else { return }
+      try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+      if !Task.isCancelled { tick = .now }
     }
   }
 }

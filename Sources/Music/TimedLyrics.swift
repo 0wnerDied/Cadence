@@ -34,6 +34,7 @@ public struct TimedLyrics: Sendable {
   public struct Position: Equatable, Sendable {
     public let anchor: Int
     public let active: Int?
+    public let nextChange: Double
   }
 
   public func position(at seconds: Double) -> Position {
@@ -45,7 +46,10 @@ public struct TimedLyrics: Sendable {
     }
     let anchor = max(0, low - 1)
     let active = low > 0 && seconds < (lines[anchor].end ?? .infinity)
-    return Position(anchor: anchor, active: active ? anchor : nil)
+    let next = low < lines.count ? lines[low].start : .infinity
+    let end = active ? lines[anchor].end : nil
+    return Position(
+      anchor: anchor, active: active ? anchor : nil, nextChange: min(end ?? next, next))
   }
 
   static func youtube(_ response: Node) -> TimedLyrics? {
