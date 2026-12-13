@@ -2,6 +2,7 @@ import Foundation
 
 // Keep renderer-specific fields local to the request that decoded them.
 struct Node {
+  // Keep Foundation containers intact when walking deeply nested renderers.
   private let value: Any?
 
   private init(_ value: Any?) { self.value = value }
@@ -9,20 +10,20 @@ struct Node {
   init(string: String) { value = string }
 
   init(data: Data) throws {
-    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+    guard let json = try? JSONSerialization.jsonObject(with: data) as? NSDictionary else {
       throw MusicError.invalidResponse
     }
     value = json
   }
 
-  subscript(key: String) -> Node { Node((value as? [String: Any])?[key]) }
+  subscript(key: String) -> Node { Node((value as? NSDictionary)?[key]) }
   subscript(index: Int) -> Node {
-    guard let array = value as? [Any], array.indices.contains(index) else { return Node(nil) }
+    guard let array = value as? NSArray, index >= 0, index < array.count else { return Node(nil) }
     return Node(array[index])
   }
 
   var exists: Bool { value != nil && !(value is NSNull) }
-  var items: [Node] { (value as? [Any] ?? []).map(Node.init) }
+  var items: [Node] { (value as? NSArray)?.map(Node.init) ?? [] }
   var string: String? {
     guard let string = value as? String, !string.isEmpty else { return nil }
     return string
@@ -42,7 +43,10 @@ struct Node {
   }
 
   func first(_ keys: String...) -> Node {
-    for key in keys where self[key].exists { return self[key] }
+    for key in keys {
+      let child = self[key]
+      if child.exists { return child }
+    }
     return Node(nil)
   }
 }
