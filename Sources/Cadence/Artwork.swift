@@ -28,8 +28,8 @@ import SwiftUI
     let task =
       pending[cover]?.task
       ?? Load { [session] in
-        if let larger = cover.larger,
-          let image = await Self.fetch(larger, using: session)
+        if let sized = cover.resized,
+          let image = await Self.fetch(sized, using: session)
         {
           return image
         }
@@ -82,8 +82,8 @@ private struct Cover: Hashable, Sendable {
   let pixels: Int
   var key: NSString { "\(pixels):\(url.absoluteString)" as NSString }
 
-  var larger: Cover? {
-    guard pixels > 128, url.scheme == "https",
+  var resized: Cover? {
+    guard url.scheme == "https",
       let host = url.host, host.hasSuffix(".googleusercontent.com") || host.hasSuffix(".ggpht.com"),
       var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.query == nil,
       let dimensions = parts.percentEncodedPath.lastIndex(of: "=")
@@ -91,8 +91,8 @@ private struct Cover: Hashable, Sendable {
     let path = parts.percentEncodedPath
     let fields = path[path.index(after: dimensions)...].split(separator: "-", maxSplits: 2)
     guard fields.count >= 2, fields[0].first == "w", fields[1].first == "h",
-      let width = Int(fields[0].dropFirst()), width > 0, width < pixels,
-      Int(fields[1].dropFirst()) == width
+      let width = Int(fields[0].dropFirst()), width > 0, Int(fields[1].dropFirst()) == width,
+      width != pixels, max(width, pixels) > 128
     else { return nil }
     let suffix = fields.count == 3 ? "-\(fields[2])" : ""
     parts.percentEncodedPath = "\(path[...dimensions])w\(pixels)-h\(pixels)\(suffix)"
