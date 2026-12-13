@@ -9,11 +9,12 @@ import SwiftUI
   private var pending: [Cover: (task: Load, readers: Int)] = [:]
 
   init() {
-    images.totalCostLimit = 64 * 1024 * 1024
+    images.totalCostLimit = 24 * 1024 * 1024
     let config = URLSessionConfiguration.ephemeral
     config.httpMaximumConnectionsPerHost = 6
     config.timeoutIntervalForRequest = 15
     config.httpCookieStorage = nil
+    config.urlCache = nil
     session = URLSession(configuration: config)
   }
 
@@ -82,7 +83,7 @@ private struct Cover: Hashable, Sendable {
   var key: NSString { "\(pixels):\(url.absoluteString)" as NSString }
 
   var larger: Cover? {
-    guard pixels >= 512, url.scheme == "https",
+    guard pixels > 128, url.scheme == "https",
       let host = url.host, host.hasSuffix(".googleusercontent.com") || host.hasSuffix(".ggpht.com"),
       var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.query == nil,
       let dimensions = parts.percentEncodedPath.lastIndex(of: "=")
@@ -103,6 +104,7 @@ struct Artwork: View {
   enum Kind { case cover, artist, avatar }
 
   @Environment(\.palette) private var palette
+  @Environment(\.displayScale) private var scale
   let url: URL?
   let size: CGFloat
   var kind = Kind.cover
@@ -112,7 +114,9 @@ struct Artwork: View {
 
   var body: some View {
     let round = kind != .cover
-    let cover = url.map { Cover(url: $0, pixels: size <= 60 ? 128 : size > 260 ? 1024 : 512) }
+    // Bucket thumbnails by backing pixels. Stage artwork shares the backdrop image.
+    let pixels = size > 260 ? 1024 : Int(min(32, max(1, (size * scale / 32).rounded(.up)))) * 32
+    let cover = url.map { Cover(url: $0, pixels: pixels) }
     let cached = cover.flatMap { key in
       loaded?.0 == key ? loaded?.1 : CoverCache.shared.cached(key)
     }
@@ -149,6 +153,7 @@ struct Artwork: View {
         cornerRadius: round ? size / 2 : min(palette.theme.radius, size * 0.19),
         style: round ? .circular : .continuous)
     )
+    .onDisappear { loaded = nil }
     .accessibilityHidden(true)
   }
 }
