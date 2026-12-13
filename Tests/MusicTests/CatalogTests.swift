@@ -196,11 +196,13 @@ import Testing
   #expect(library.likes(favorite))
   library.heard(favorite)
   library.toggle(played)
+  library.flush()
   let restored = Library(defaults: defaults)
   #expect(restored.history == [favorite, played])
   #expect(restored.likes == [played, favorite])
   restored.toggle(favorite)
   restored.clearHistory()
+  restored.flush()
   let cleared = Library(defaults: defaults)
   #expect(cleared.history.isEmpty)
   #expect(cleared.likes == [played])
@@ -217,6 +219,16 @@ import Testing
   library.clearHistory()
   #expect(library.storageError != nil)
   #expect(defaults.data(forKey: "listeningLibrary") == truncated)
+
+  defaults.removeObject(forKey: "listeningLibrary")
+  defaults.set(truncated, forKey: "likedTracks")
+  let restored = Library(defaults: defaults)
+  let track = try #require(
+    Track.fromMusicPage(id: "yKNxeF4KMsY", title: "Yellow", artist: "Coldplay", image: nil))
+  restored.toggle(track)
+  restored.flush()
+  #expect(restored.storageError != nil)
+  #expect(defaults.data(forKey: "likedTracks") == truncated)
 }
 
 @Test @MainActor func persistsSearchesIndependentlyOfListeningHistory() throws {
@@ -228,6 +240,7 @@ import Testing
     Track.fromMusicPage(
       id: "yKNxeF4KMsY", title: "Yellow", artist: "Coldplay", image: nil))
   library.heard(played)
+  library.flush()
   for query in ["piano", "  ", "陈奕迅", " Piano\n"] { library.rememberSearch(query) }
   let restored = Library(defaults: defaults)
   #expect(restored.recentSearches == ["Piano", "陈奕迅"])

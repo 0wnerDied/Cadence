@@ -15,6 +15,8 @@ import Observation
   private static let searchLimit = 20
   private let defaults: UserDefaults
   private var canSave = true
+  @ObservationIgnored private var pending: [String: (tracks: [Track], task: Task<Void, Never>)] =
+    [:]
   public private(set) var storageError: String?
   public private(set) var history: [Track] = []
   public private(set) var recentSearches: [String]
@@ -61,25 +63,31 @@ import Observation
   public func likes(_ track: Track) -> Bool { favorites.ids.contains(track.id) }
 
   public func toggle(_ track: Track) {
-    var updated = likes
-    let remove = likes(track)
-    if remove { updated.removeAll { $0.id == track.id } } else { updated.insert(track, at: 0) }
-    guard save(updated, key: likesKey) else { return }
-    favorites.tracks = updated
-    if remove { favorites.ids.remove(track.id) } else { favorites.ids.insert(track.id) }
+    let favorites = self.favorites
+    guard canSave else { return }
+    if favorites.ids.remove(track.id) != nil {
+      favorites.tracks.removeAll { $0.id == track.id }
+    } else {
+      favorites.tracks.insert(track, at: 0)
+      favorites.ids.insert(track.id)
+    }
+    save(favorites.tracks, key: likesKey)
   }
 
   func heard(_ track: Track) {
-    guard history.first?.id != track.id else { return }
+    guard canSave, history.first?.id != track.id else { return }
     var updated = history
     updated.removeAll { $0.id == track.id }
     updated.insert(track, at: 0)
     if updated.count > 150 { updated.removeSubrange(150...) }
-    if save(updated, key: historyKey) { history = updated }
+    history = updated
+    save(updated, key: historyKey)
   }
 
   public func clearHistory() {
-    if save([], key: historyKey) { history = [] }
+    guard canSave else { return }
+    history = []
+    save([], key: historyKey)
   }
 
   public func rememberSearch(_ query: String) {
@@ -112,15 +120,36 @@ import Observation
     }
   }
 
-  private func save(_ tracks: [Track], key: String) -> Bool {
-    guard canSave else { return false }
-    do {
-      defaults.set(try JSONEncoder().encode(tracks), forKey: key)
-      return true
-    } catch {
-      storageError = error.localizedDescription
-      return false
+  private func save(_ tracks: [Track], key: String) {
+    pending[key]?.task.cancel()
+    let task = Task {
+      guard !Task.isCancelled else { return }
+      let data = await Self.encode(tracks)
+      guard !Task.isCancelled else { return }
+      persist(data, key: key)
+      pending[key] = nil
     }
+    pending[key] = (tracks, task)
+  }
+
+  private nonisolated static func encode(_ tracks: [Track]) async -> Result<Data, Error> {
+    Result { try JSONEncoder().encode(tracks) }
+  }
+
+  private func persist(_ data: Result<Data, Error>, key: String) {
+    switch data {
+    case .success(let value): defaults.set(value, forKey: key)
+    case .failure(let error): storageError = error.localizedDescription
+    }
+  }
+
+  // AppKit's termination notification cannot await a pending encoding.
+  func flush() {
+    for (key, write) in pending {
+      write.task.cancel()
+      persist(Result { try JSONEncoder().encode(write.tracks) }, key: key)
+    }
+    pending.removeAll()
   }
 
   func lastPlayback() -> PlaybackSnapshot? {

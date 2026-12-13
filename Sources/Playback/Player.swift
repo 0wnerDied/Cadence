@@ -453,6 +453,7 @@ public enum Phase: Equatable, Sendable {
   }
 
   public func shutdown() {
+    library.flush()
     if current != nil { library.savePlayback(PlaybackSnapshot(self)) }
     detachItem()
     releaseMediaKeys()
