@@ -7,3 +7,13 @@ Licensed under Apache 2.0. See Lyricify-Lyrics-Helper.txt.
 Yams by JP Simard and contributors, including LibYAML.
 https://github.com/jpsim/Yams
 See Yams.txt and LibYAML.txt.
+
+YouTubeKit by Alexander Eichhorn and contributors.
+https://github.com/alexeichhorn/YouTubeKit
+See YouTubeKit.txt.
+
+The YouTubeKit resource bundle includes Meriyah, Astring and yt-dlp EJS.
+https://github.com/meriyah/meriyah
+https://github.com/davidbonnet/astring
+https://github.com/yt-dlp/ejs
+See Meriyah.txt and Astring.txt. EJS is distributed under the Unlicense.

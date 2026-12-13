@@ -1,5 +1,5 @@
 {
-  "originHash" : "b3d7ef854996e5ae6da62dbab610a069a24643b534929c692177ad3652698384",
+  "originHash" : "0a2a39b8d00d8ff9a6a4a3f1e78c7c5b5439f2233f4128fdc01dbb22d2213dfe",
   "pins" : [
     {
       "identity" : "yams",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "a2bfbce1e81b25c497111762e8082d1062c9cee0",
         "version" : "6.3.0"
+      }
+    },
+    {
+      "identity" : "youtubekit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/alexeichhorn/YouTubeKit.git",
+      "state" : {
+        "revision" : "7618e15c0fe10c8b0aff86b7241cd90cbe447f35",
+        "version" : "0.4.12"
       }
     }
   ],
