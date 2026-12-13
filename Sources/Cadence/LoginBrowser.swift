@@ -38,6 +38,7 @@ enum LoginFailure: LocalizedError {
     self.purpose = purpose
     let config = WKWebViewConfiguration()
     config.websiteDataStore = store
+    config.mediaTypesRequiringUserActionForPlayback = .all
     view = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: config)
     super.init()
   }
@@ -47,6 +48,8 @@ enum LoginFailure: LocalizedError {
     view.navigationDelegate = self
     work = Task { [weak self] in
       guard let self else { return }
+      await view.setAllMediaPlaybackSuspended(true)
+      guard !Task.isCancelled else { return }
       let agent = await view.musicUserAgent()
       guard !Task.isCancelled else { return }
       guard let agent else {

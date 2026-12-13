@@ -126,7 +126,7 @@ struct AccountEditPresentation: ViewModifier {
     content
       .background {
         if let page = editor.page {
-          MusicSite(view: page.view).id(page.id)
+          AccountWebView(view: page.view).id(page.id).opacity(0)
             .allowsHitTesting(false).accessibilityHidden(true)
         }
       }

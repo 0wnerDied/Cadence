@@ -77,15 +77,15 @@ struct CadenceApp: App {
     Button(workspace.player.active ? "Pause" : "Play") { workspace.player.toggle() }
       .keyboardShortcut(.space, modifiers: [])
       .disabled(
-        workspace.focusSearch || workspace.musicPage != nil || workspace.player.current == nil)
+        workspace.focusSearch || workspace.account.login != nil || workspace.player.current == nil)
     Button("Previous") { workspace.player.previous() }
       .keyboardShortcut(.leftArrow)
       .disabled(
-        workspace.focusSearch || workspace.musicPage != nil || workspace.player.current == nil)
+        workspace.focusSearch || workspace.account.login != nil || workspace.player.current == nil)
     Button("Next") { workspace.player.next() }
       .keyboardShortcut(.rightArrow)
       .disabled(
-        workspace.focusSearch || workspace.musicPage != nil || !workspace.player.canAdvance)
+        workspace.focusSearch || workspace.account.login != nil || !workspace.player.canAdvance)
     Group {
       Button("Skip Back 10 Seconds") {
         workspace.player.seek(to: workspace.player.timeline.elapsed - 10)
@@ -94,14 +94,14 @@ struct CadenceApp: App {
         workspace.player.seek(to: workspace.player.timeline.elapsed + 10)
       }.keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
     }.disabled(
-      !workspace.player.canSeek || workspace.playback.notice == .sponsored
-        || workspace.focusSearch || workspace.musicPage != nil)
+      !workspace.player.canSeek
+        || workspace.focusSearch || workspace.account.login != nil)
     Divider()
     Button("Volume Up") { workspace.player.volume = min(1, workspace.player.volume + 0.05) }
-      .keyboardShortcut(.upArrow).disabled(workspace.musicPage != nil || workspace.focusSearch)
+      .keyboardShortcut(.upArrow).disabled(workspace.account.login != nil || workspace.focusSearch)
     Button("Volume Down") { workspace.player.volume = max(0, workspace.player.volume - 0.05) }
       .keyboardShortcut(.downArrow).disabled(
-        workspace.musicPage != nil || workspace.focusSearch)
+        workspace.account.login != nil || workspace.focusSearch)
     Divider()
     Button("Queue") { workspace.toggle(.queue) }.keyboardShortcut(
       "u", modifiers: [.command, .option])

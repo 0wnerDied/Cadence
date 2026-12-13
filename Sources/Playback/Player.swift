@@ -29,16 +29,18 @@ public enum Phase: Equatable, Sendable {
   public private(set) var phase: Phase = .idle {
     didSet {
       guard phase != oldValue else { return }
+      if phase != .buffering { bufferFraction = nil }
       deadline?.cancel()
       if phase.waiting {
         deadline = Task { [weak self] in
-          try? await Task.sleep(for: .seconds(28))
+          try? await Task.sleep(for: .seconds(50))
           guard !Task.isCancelled else { return }
           self?.fail(URLError(.timedOut))
         }
       }
     }
   }
+  public private(set) var bufferFraction: Double?
   public private(set) var canSeek = false
   public private(set) var queue: [Track] = []
   public private(set) var playOrder: [Int] = []
@@ -371,17 +373,11 @@ public enum Phase: Equatable, Sendable {
       attached = false
       canSeek = false
       phase = .resolving
-    case .buffering:
-      if requested { phase = .buffering }
-    case .changed(let track):
-      guard track.id != current?.id else { return }
-      insert([track], at: .next)
-      cursor += 1
-      timeline.elapsed = 0
-      timeline.duration = 0
-      canSeek = false
-      if phase == .playing { library.heard(track) }
-      refreshPreparation()
+    case .buffering(let fraction):
+      guard requested else { return }
+      bufferFraction = fraction
+      guard phase != .buffering else { return }
+      phase = .buffering
     case .playing:
       attached = true
       requested = true

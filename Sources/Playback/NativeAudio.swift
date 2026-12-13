@@ -1,6 +1,25 @@
 import AVFoundation
 import Music
 
+// Concurrent first-use of AVAudioPlayer can race in the system file-type
+// cache. Serialize decoder setup without blocking controls or the UI.
+actor AudioDecoder {
+  static let shared = AudioDecoder()
+  private init() {}
+
+  func prime(_ data: Data, duration: Int?) -> sending AVAudioPlayer? {
+    guard !Task.isCancelled, data.count <= TrackBuffer.limit,
+      let player = try? AVAudioPlayer(data: data, fileTypeHint: AVFileType.m4a.rawValue),
+      player.duration.isFinite, player.duration > 0, player.duration < Double(Int32.max),
+      player.numberOfChannels > 0
+    else { return nil }
+    if let duration, duration > 0, abs(Double(duration) - player.duration) > 3 { return nil }
+    player.volume = 0
+    guard !Task.isCancelled, player.prepareToPlay() else { return nil }
+    return player
+  }
+}
+
 @MainActor final class NativeAudio: NSObject, AVAudioPlayerDelegate {
   private struct Update: Sendable {
     var play: Bool?
@@ -15,8 +34,7 @@ import Music
   private var worker: Task<Void, Never>?
   private var clock: Task<Void, Never>?
   private var send: ((PlaybackEvent) -> Void)?
-  private(set) var position = 0.0
-  private(set) var requested = false
+  private var requested = false
 
   init(_ track: Track, player: sending AVAudioPlayer) {
     self.track = track
@@ -69,28 +87,16 @@ import Music
 
   private var startVolume: Float? { requested ? level : nil }
 
-  nonisolated static func prime(_ data: Data, duration: Int) async -> sending AVAudioPlayer? {
-    guard !Task.isCancelled, data.count <= TrackBuffer.limit,
-      let player = try? AVAudioPlayer(data: data, fileTypeHint: AVFileType.m4a.rawValue),
-      player.duration.isFinite, player.duration > 0, player.duration < Double(Int32.max),
-      abs(Double(duration) - player.duration) <= 3
-    else { return nil }
-    player.volume = 0
-    guard !Task.isCancelled, player.prepareToPlay() else { return nil }
-    return player
-  }
-
   func start(at offset: Double, volume: Double, notify: @escaping (PlaybackEvent) -> Void) {
     send = notify
     level = Float(min(1, max(0, volume)))
     if offset > 0 { pending.seek = offset }
-    position = offset
     play()
   }
 
   func play() {
     requested = true
-    send?(.buffering)
+    send?(.buffering(fraction: nil))
     pending.play = true
     commands.yield()
   }
@@ -118,7 +124,6 @@ import Music
 
   func seek(to seconds: Double) {
     guard seconds.isFinite else { return }
-    position = seconds
     pending.seek = seconds
     commands.yield()
   }
@@ -131,8 +136,7 @@ import Music
 
   private func sample(_ seconds: Double, duration: Double) {
     guard pending.seek == nil else { return }
-    position = seconds
-    send?(.position(seconds: position, duration: duration, seekable: true))
+    send?(.position(seconds: seconds, duration: duration, seekable: true))
   }
 
   private func failed() { send?(.failed(URLError(.cannotDecodeContentData))) }

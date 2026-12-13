@@ -55,9 +55,6 @@ struct CatalogView: View {
               Button("Retry") {
                 if page?.continuation != nil { more() } else { workspace.refresh() }
               }.actionButton()
-              if case .collection(let link) = request, let url = link.playlistURL {
-                Button("Open in YouTube Music") { workspace.openMusic(url) }.actionButton()
-              }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 30)

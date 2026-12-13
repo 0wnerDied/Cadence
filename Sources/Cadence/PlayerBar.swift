@@ -16,10 +16,6 @@ struct PlayerBar: View {
           Text(verbatim: message).lineLimit(2).textSelection(.enabled)
           Spacer()
           Button("Retry") { player.toggle() }.actionButton()
-          if let url = player.current?.shareURL {
-            Button("Open in YouTube Music") { workspace.openMusic(url) }
-              .actionButton(prominent: true)
-          }
         }.padding(.horizontal, 24).padding(.top, 10)
       }
       HStack(spacing: 18) {
@@ -32,16 +28,8 @@ struct PlayerBar: View {
           if let current = player.current {
             VStack(alignment: .leading, spacing: 5) {
               Text(verbatim: current.title).font(.system(size: 14, weight: .semibold))
-              if let notice = workspace.playback.notice {
-                PlaybackNotice(notice: notice)
-              } else if player.phase == .signingIn {
-                Text("Checking sign-in…").font(.callout).foregroundStyle(.secondary)
-              } else if player.phase.waiting {
-                HStack(spacing: 6) {
-                  ProgressView().controlSize(.mini)
-                  Text(player.phase == .resolving ? "Connecting…" : "Buffering…")
-                    .font(.callout).foregroundStyle(.secondary)
-                }
+              if player.phase.waiting || player.phase == .signingIn {
+                PlaybackStatus().font(.callout)
               } else {
                 Text(verbatim: current.artist).font(.callout).foregroundStyle(.secondary)
               }

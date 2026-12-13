@@ -32,7 +32,7 @@ import YouTubeKit
       guard url.absoluteString.utf8.count <= 8192 else { return }
       try FileHandle.standardOutput.write(contentsOf: Data(url.absoluteString.utf8))
     } catch {
-      // A missing public rendition leaves playback with YouTube Music.
+      // The parent treats an empty pipe as an unavailable audio source.
     }
   }
 }

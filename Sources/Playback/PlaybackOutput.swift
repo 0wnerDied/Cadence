@@ -3,9 +3,8 @@ import Music
 
 public enum PlaybackEvent {
   case connecting
-  case buffering
+  case buffering(fraction: Double?)
   case playing
-  case changed(Track)
   case paused
   case position(seconds: Double, duration: Double, seekable: Bool)
   case ended

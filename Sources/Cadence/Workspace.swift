@@ -66,15 +66,13 @@ enum TrackSource {
   let account: Account
   let editor = AccountEditor()
   let lyrics = LyricsStore()
-  let playback: MusicOutput
   let player: Player
   private let pressure = DispatchSource.makeMemoryPressureSource(
     eventMask: [.normal, .warning, .critical], queue: .main)
 
   init(account: Account = Account(), library: Library = Library()) {
     self.account = account
-    playback = MusicOutput(account: account)
-    let output = AudioOutput(website: playback) { [weak account] in account?.connected == true }
+    let output = AudioOutput(account: account)
     player = Player(client: MusicClient(), library: library, output: output)
     account.disconnected = { [weak player, weak editor] in
       editor?.reset()
@@ -119,7 +117,6 @@ enum TrackSource {
   var keyboardNavigation = false
   var panel: Panel?
   var nowPlaying: Panel?
-  var musicPage: MusicPage?
   var queueNotice: QueueNotice?
 
   func enqueue(_ tracks: [Track], at position: Player.QueuePosition) {
@@ -135,22 +132,7 @@ enum TrackSource {
   }
 
   func collapsePlayer() {
-    playback.showingSite = false
     nowPlaying = nil
-  }
-
-  func openMusic(_ url: URL) {
-    guard musicPage == nil, account.login == nil, !account.signingOut else { return }
-    if playback.page != nil, player.current?.shareURL == url {
-      playback.showingSite = true
-      return
-    }
-    player.disconnectAccount()
-    account.requireSignIn { [weak self] result in
-      guard let self, case .success = result else { return }
-      player.releaseMediaKeys()
-      musicPage = MusicPage(url: url, store: account.store)
-    }
   }
 
   var reload = UUID()

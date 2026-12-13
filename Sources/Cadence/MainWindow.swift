@@ -72,21 +72,6 @@ struct MainWindow: View {
     .onChange(of: player.current == nil) { _, empty in
       if empty { workspace.collapsePlayer() }
     }
-    .disabled(workspace.playback.showingSite)
-    .allowsHitTesting(!workspace.playback.showingSite)
-    .accessibilityHidden(workspace.playback.showingSite)
-    .overlay {
-      if let page = workspace.playback.page {
-        MusicSiteOverlay(page: page)
-          .id(page.id)
-          .opacity(workspace.playback.showingSite ? 1 : 0)
-          .allowsHitTesting(workspace.playback.showingSite)
-          .accessibilityHidden(!workspace.playback.showingSite)
-      }
-    }
-    .animation(
-      reduceMotion ? nil : .easeInOut(duration: 0.18), value: workspace.playback.showingSite
-    )
     .modifier(AccountEditPresentation())
     .overlay(alignment: .bottom) { QueueConfirmation() }
     .focusEffectDisabled(!workspace.keyboardNavigation)
@@ -115,9 +100,6 @@ struct MainWindow: View {
         set: { if $0 == nil { workspace.account.cancelLogin() } }
       )
     ) { browser in LoginSheet(browser: browser) }
-    .sheet(item: $workspace.musicPage, onDismiss: { player.enableMediaKeys() }) { page in
-      MusicSheet(page: page)
-    }
     .tint(palette.accent)
     .fontDesign(theme == .material ? .rounded : .default)
     .environment(\.palette, palette)

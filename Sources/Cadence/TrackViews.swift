@@ -68,9 +68,6 @@ struct TrackMenu: View {
       Button("Go to Album", systemImage: "square.stack") { workspace.show(album) }
     }
     if let url = track.shareURL {
-      Button("Open in YouTube Music", systemImage: "play.rectangle") {
-        workspace.openMusic(url)
-      }
       Button("Copy Link", systemImage: "link") {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url.absoluteString, forType: .string)

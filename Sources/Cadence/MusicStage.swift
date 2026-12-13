@@ -28,23 +28,6 @@ struct PlayerCover: View {
   }
 }
 
-struct PlaybackNotice: View {
-  @Environment(Workspace.self) private var workspace
-  let notice: MusicOutput.Notice
-
-  var body: some View {
-    Button {
-      workspace.playback.showingSite = true
-    } label: {
-      HStack(spacing: 4) {
-        Text(notice == .sponsored ? "Sponsored" : "Continue on YouTube Music")
-        Image(systemName: "arrow.up.right").imageScale(.small)
-      }
-    }
-    .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary).help("Open Website")
-  }
-}
-
 struct MusicStage: View {
   @Environment(Workspace.self) private var workspace
   @Environment(Player.self) private var player
@@ -112,15 +95,10 @@ struct MusicStage: View {
     HStack(spacing: 14) {
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: track.title).font(.system(size: 24, weight: .bold))
-        if let notice = workspace.playback.notice {
-          PlaybackNotice(notice: notice)
-        } else if case .failed(let message) = player.phase {
+        if case .failed(let message) = player.phase {
           Button("Retry") { player.toggle() }.help(message).actionButton()
         } else if player.phase.waiting || player.phase == .signingIn {
-          HStack(spacing: 6) {
-            ProgressView().controlSize(.mini)
-            Text(player.phase == .buffering ? "Buffering…" : "Connecting…")
-          }.foregroundStyle(.secondary)
+          PlaybackStatus()
         } else {
           Text(
             verbatim: [track.artist, track.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(

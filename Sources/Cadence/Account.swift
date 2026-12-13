@@ -1,8 +1,9 @@
 import Music
+import Playback
 import SwiftUI
 import WebKit
 
-@MainActor @Observable final class Account {
+@MainActor @Observable final class Account: PlaybackAccount {
   let store: WKWebsiteDataStore
   private let defaults: UserDefaults
   private static let restoreKey = "restoreMusicLibrary"
@@ -14,7 +15,7 @@ import WebKit
   private(set) var signingOut = false
   private var browser: LoginBrowser?
   @ObservationIgnored var disconnected: (() -> Void)?
-  typealias Ready = (Result<LoginBrowser.Purpose?, Error>) -> Void
+  typealias Ready = @MainActor (Result<Void, Error>) -> Void
   @ObservationIgnored private var pending: Ready?
   var login: LoginBrowser? { browser?.purpose == .signIn ? browser : nil }
   var connected: Bool { profile != nil }
@@ -35,7 +36,7 @@ import WebKit
 
   func requireSignIn(_ ready: @escaping Ready) {
     guard !signingOut else { return ready(.failure(CancellationError())) }
-    if connected { return ready(.success(nil)) }
+    if connected { return ready(.success(())) }
     pending = ready
     if browser == nil { start(canSignOut ? .restore : .signIn) }
   }
@@ -46,6 +47,7 @@ import WebKit
     profile = nil
     defaults.removeObject(forKey: Self.restoreKey)
     error = .signedOut
+    if pending == nil { disconnected?() }
   }
 
   private func start(_ purpose: LoginBrowser.Purpose) {
@@ -67,13 +69,12 @@ import WebKit
             start(.signIn)
             return
           }
-          if pending == nil { disconnected?() }
         }
         error = failure
       }
       let callback = pending
       pending = nil
-      callback?(result.map { _ in purpose }.mapError { $0 as Error })
+      callback?(result.map { _ in () }.mapError { $0 as Error })
     }
   }
 

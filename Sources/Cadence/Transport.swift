@@ -1,6 +1,27 @@
 import Playback
 import SwiftUI
 
+struct PlaybackStatus: View {
+  @Environment(Player.self) private var player
+
+  var body: some View {
+    HStack(spacing: 6) {
+      if player.phase == .buffering, let fraction = player.bufferFraction {
+        ProgressView(value: fraction).progressViewStyle(.circular).controlSize(.mini)
+        Text("Buffering…")
+        Text(fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+      } else {
+        ProgressView().controlSize(.mini)
+        switch player.phase {
+        case .signingIn: Text("Checking sign-in…")
+        case .resolving: Text("Finding audio…")
+        default: Text("Starting playback…")
+        }
+      }
+    }.foregroundStyle(.secondary)
+  }
+}
+
 struct PlaybackButtons: View {
   @Environment(\.palette) private var palette
   @Environment(Player.self) private var player
@@ -108,7 +129,6 @@ struct TransportStyle: ButtonStyle {
 }
 
 struct ProgressControl: View {
-  @Environment(Workspace.self) private var workspace
   @Environment(Player.self) private var player
   @State private var draft: Double?
   @State private var editingIndex: Int?
@@ -132,7 +152,7 @@ struct ProgressControl: View {
           }
         }
       )
-      .disabled(!player.canSeek || workspace.playback.notice == .sponsored)
+      .disabled(!player.canSeek)
       .accessibilityLabel("Position")
       Text(timeString(Int(timeline.duration)))
         .frame(width: maxTime >= 3600 ? 52 : 36, alignment: .leading)

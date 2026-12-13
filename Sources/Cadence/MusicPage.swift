@@ -26,17 +26,14 @@ extension WKWebView {
   private let url: URL
   private var readyOnCommit: Bool
   @ObservationIgnored private var opening: Task<Void, Never>?
-  @ObservationIgnored var onState: ((State) -> Void)?
-  private(set) var state = State.loading {
-    didSet { onState?(state) }
-  }
+  private(set) var state = State.loading
 
-  init(url: URL, store: WKWebsiteDataStore, forPlayback: Bool = false) {
+  init(url: URL, store: WKWebsiteDataStore) {
     self.url = url
-    readyOnCommit = forPlayback
+    readyOnCommit = false
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = store
-    if forPlayback { configuration.mediaTypesRequiringUserActionForPlayback = [] }
+    configuration.mediaTypesRequiringUserActionForPlayback = .all
     view = WKWebView(
       frame: NSRect(x: 0, y: 0, width: 960, height: 600), configuration: configuration)
     super.init()
@@ -44,7 +41,7 @@ extension WKWebView {
   }
 
   func openSuspended(readWhenCommitted: Bool = false) {
-    readyOnCommit = readyOnCommit || readWhenCommitted
+    readyOnCommit = readWhenCommitted
     opening = Task { [weak self] in
       guard let self else { return }
       await view.setAllMediaPlaybackSuspended(true)
@@ -52,7 +49,7 @@ extension WKWebView {
     }
   }
 
-  func open() async {
+  private func open() async {
     let agent = await view.musicUserAgent()
     guard !Task.isCancelled else { return }
     guard let agent else {
@@ -63,7 +60,7 @@ extension WKWebView {
     reload()
   }
 
-  func reload() {
+  private func reload() {
     state = .loading
     view.load(URLRequest(url: url, timeoutInterval: 25))
   }
@@ -95,7 +92,6 @@ extension WKWebView {
   }
 
   func close() {
-    onState = nil
     opening?.cancel()
     opening = nil
     view.navigationDelegate = nil
@@ -147,70 +143,8 @@ extension WKWebView {
   }
 }
 
-struct MusicSheet: View {
-  @Environment(\.dismiss) private var dismiss
-  let page: MusicPage
-
-  var body: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 12) {
-        Label("music.youtube.com", systemImage: "lock.fill").font(.callout.weight(.medium))
-        Spacer()
-        if page.state == .loading { ProgressView().controlSize(.small) }
-        Button("Refresh", systemImage: "arrow.clockwise") { page.reload() }
-          .iconButton().help("Refresh")
-        Button("Close") { dismiss() }.actionButton().keyboardShortcut(.cancelAction)
-      }.padding(12)
-      Divider()
-      if page.state == .signIn || page.state == .failed {
-        ContentUnavailableView {
-          Label("YouTube Music", systemImage: "play.rectangle")
-        } description: {
-          Text(
-            page.state == .signIn
-              ? "Use the account tab to sign in, then reopen this page."
-              : "Could not load YouTube Music. Try again.")
-        } actions: {
-          if page.state == .failed { Button("Retry") { page.reload() }.actionButton() }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else {
-        MusicSite(view: page.view)
-      }
-    }
-    .frame(minWidth: 780, idealWidth: 960, minHeight: 510, idealHeight: 640)
-    .task { await page.open() }
-    .onDisappear { page.close() }
-  }
-}
-
-struct MusicSite: NSViewRepresentable {
+struct AccountWebView: NSViewRepresentable {
   let view: WKWebView
   func makeNSView(context: Context) -> WKWebView { view }
   func updateNSView(_ nsView: WKWebView, context: Context) {}
-}
-
-struct MusicSiteOverlay: View {
-  @Environment(Workspace.self) private var workspace
-  @Environment(\.palette) private var palette
-  let page: MusicPage
-
-  var body: some View {
-    VStack(spacing: 0) {
-      HStack {
-        Label("music.youtube.com", systemImage: "lock.fill").foregroundStyle(.secondary)
-        Spacer()
-        if workspace.playback.showingSite {
-          Button("Close") { workspace.playback.showingSite = false }
-            .actionButton().keyboardShortcut(.cancelAction)
-        }
-      }
-      .frame(height: 54)
-      .padding(.leading, 94).padding(.trailing, 22)
-      MusicSite(view: page.view)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding([.horizontal, .bottom], 12)
-    }
-    .background(palette.base)
-  }
 }

@@ -5,33 +5,31 @@ import Testing
 @testable import Music
 @testable import Playback
 
-@MainActor private final class Website: PlaybackOutput {
-  var signedIn = true
-  var prepared: Track?
-  var started: Track?
-  var volume = 0.0
-  var seconds = 0.0
+@MainActor private final class AccountStub: PlaybackAccount {
+  var connected = true
+  var waiting: (@MainActor (Result<Void, Error>) -> Void)?
 
-  func prepare(_ track: Track?) { prepared = track }
-
-  func start(
-    _ track: Track, position: Double, volume: Double,
-    notify: @escaping @MainActor (PlaybackEvent) -> Void
-  ) {
-    started = track
-    seconds = position
-    self.volume = volume
-    prepared = nil
-    notify(.connecting)
+  func requireSignIn(_ ready: @escaping @MainActor (Result<Void, Error>) -> Void) {
+    if connected { ready(.success(())) } else { waiting = ready }
   }
 
-  func play() {}
-  func pause() {}
-  func seek(to seconds: Double) { self.seconds = seconds }
-  func setVolume(_ volume: Double) { self.volume = volume }
-  func stop(keeping track: Track?) {
-    started = nil
-    if track != prepared { prepared = nil }
+  func cancelPendingPlayback() { waiting = nil }
+}
+
+@MainActor private final class LoadProbe {
+  var ids: [String] = []
+  var suspended: CheckedContinuation<Void, Never>?
+
+  func begin(_ id: String) async {
+    ids.append(id)
+    if ids.count == 1 {
+      await withCheckedContinuation { suspended = $0 }
+    }
+  }
+
+  func finish() {
+    suspended?.resume()
+    suspended = nil
   }
 }
 
@@ -70,58 +68,177 @@ private func silence() throws -> Data {
   try #require(condition())
 }
 
-@Test @MainActor func earlySelectionCancelsSpeculationWithoutWaiting() async throws {
-  let website = Website()
+@Test @MainActor func firstSelectionWaitsForLoginAndUsesTheDecodedDuration() async throws {
+  let account = AccountStub()
+  account.connected = false
+  let audio = try silence()
   let output = AudioOutput(
-    website: website, signedIn: { true },
-    load: { _ in
-      Issue.record("A cancelled selection started a lookup")
-      return nil
+    account: account,
+    load: { _, buffering in
+      await buffering(0.4)
+      return audio
     })
   defer { output.stop(keeping: nil) }
-  let track = try song()
-  output.prepare(track)
-  output.stop(keeping: track)
-  output.start(track, position: 2, volume: 0.25) { _ in }
-  #expect(website.started == track)
-  #expect(website.volume == 0.25)
-  #expect(website.seconds == 2)
-  let next = try song("dvgZkm1xWPE", time: nil)
-  output.prepare(next)
-  #expect(website.prepared == next)
-  output.prepare(track)
-  output.prepare(nil)
-  try await Task.sleep(for: .milliseconds(580))
-  #expect(website.prepared == nil)
-  #expect(website.started == track)
+  var connecting = false
+  var buffering = false
+  var seconds = 0.0
+  var length = 0.0
+  output.start(try song(time: nil), position: 2, volume: 0) { event in
+    switch event {
+    case .connecting: connecting = true
+    case .buffering: buffering = true
+    case .position(let elapsed, let duration, _):
+      seconds = elapsed
+      length = duration
+    case .failed: Issue.record("Native cold start failed")
+    default: break
+    }
+  }
+  #expect(!connecting)
+  let ready = try #require(account.waiting)
+  account.connected = true
+  ready(.success(()))
+  try await eventually { seconds > 2.1 }
+  #expect(connecting && buffering)
+  #expect(abs(length - 5) < 0.2)
 }
 
-@Test @MainActor func mismatchedAudioKeepsTheQueueOnYouTubeMusic() async throws {
+@Test @MainActor func earlySelectionAdoptsAnInFlightLoad() async throws {
+  let probe = LoadProbe()
   let audio = try silence()
-  let website = Website()
-  let output = AudioOutput(website: website, signedIn: { true }, load: { _ in audio })
-  defer { output.stop(keeping: nil) }
-  let track = try song(time: "4:02")
+  let output = AudioOutput(
+    account: AccountStub(),
+    load: { id, buffering in
+      await buffering(0.4)
+      await probe.begin(id)
+      return audio
+    })
+  defer {
+    probe.finish()
+    output.stop(keeping: nil)
+  }
+  let track = try song()
   output.prepare(track)
-  try await eventually { website.prepared == track }
-  #expect(!output.nativeReady)
+  try await eventually { probe.suspended != nil }
   output.stop(keeping: track)
-  output.start(track, position: 12, volume: 0) { _ in }
-  #expect(website.started == track)
+  var started = false
+  var buffering = false
+  output.start(track, position: 0, volume: 0) { event in
+    if case .buffering(let fraction) = event, fraction == 0.4 { buffering = true }
+    if case .playing = event { started = true }
+  }
+  #expect(buffering && !started)
+  probe.finish()
+  try await eventually { started }
+  #expect(probe.ids == [track.id])
+}
+
+@Test @MainActor func newSelectionIgnoresLateResults() async throws {
+  let probe = LoadProbe()
+  let audio = try silence()
+  let output = AudioOutput(
+    account: AccountStub(),
+    load: { id, _ in
+      await probe.begin(id)
+      return audio
+    })
+  defer {
+    probe.finish()
+    output.stop(keeping: nil)
+  }
+  let track = try song()
   let next = try song("dvgZkm1xWPE")
-  output.prepare(next)
-  #expect(website.prepared == next)
+  output.start(track, position: 0, volume: 0) { event in
+    if case .connecting = event { return }
+    Issue.record("Superseded selection delivered an event")
+  }
+  try await eventually { probe.suspended != nil }
+  output.stop(keeping: next)
+  var playing = false
+  output.start(next, position: 0, volume: 0) { event in
+    if case .playing = event { playing = true }
+  }
+  probe.finish()
+  try await eventually { playing }
+  #expect(probe.ids == [track.id, next.id])
+}
+
+@Test @MainActor func stoppedSelectionCannotStartAfterLoginCompletes() throws {
+  let account = AccountStub()
+  account.connected = false
+  let output = AudioOutput(
+    account: account,
+    load: { _, _ in
+      Issue.record("An obsolete login started a lookup")
+      throw CancellationError()
+    })
+  output.start(try song(), position: 0, volume: 0) { _ in
+    Issue.record("An obsolete login changed playback")
+  }
+  let lateLogin = try #require(account.waiting)
+  output.stop(keeping: nil)
+  #expect(account.waiting == nil)
+  account.connected = true
+  lateLogin(.success(()))
+  #expect(!output.nativeReady)
+}
+
+@Test @MainActor func clearingTheQueueCancelsAnActiveRequest() async throws {
+  let probe = LoadProbe()
+  let output = AudioOutput(
+    account: AccountStub(),
+    load: { id, _ in
+      await probe.begin(id)
+      try Task.checkCancellation()
+      Issue.record("Clearing the queue left the loader running")
+      throw AudioFailure.unavailable
+    })
+  defer {
+    probe.finish()
+    output.stop(keeping: nil)
+  }
+  let suite = "CadenceTests-" + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let player = Player(client: MusicClient(), library: Library(defaults: defaults), output: output)
+  defer { player.shutdown() }
+  player.play([try song()])
+  try await eventually { probe.suspended != nil }
+  #expect(player.phase == .resolving)
+  player.clearQueue()
+  probe.finish()
+  try await Task.sleep(for: .milliseconds(60))
+  #expect(player.phase == .idle)
+  #expect(player.current == nil)
+  #expect(!output.nativeReady)
+}
+
+@Test @MainActor func invalidAudioFailsAndCanBeRetried() async throws {
+  let audio = try silence()
+  let output = AudioOutput(account: AccountStub(), load: { _, _ in audio })
+  defer { output.stop(keeping: nil) }
+  var failed = false
+  output.start(try song(time: "4:02"), position: 0, volume: 0) { event in
+    if case .failed(AudioFailure.invalidAudio) = event { failed = true }
+    if case .playing = event { Issue.record("Mismatched audio started") }
+  }
+  try await eventually { failed }
+  let track = try song()
+  output.stop(keeping: track)
+  var playing = false
+  output.start(track, position: 0, volume: 0) { event in
+    if case .playing = event { playing = true }
+  }
+  try await eventually { playing }
 }
 
 @Test @MainActor func nativePlaybackConsumesOnlyThePreparedTrack() async throws {
   let audio = try silence()
-  let website = Website()
-  let output = AudioOutput(website: website, signedIn: { true }, load: { _ in audio })
+  let output = AudioOutput(account: AccountStub(), load: { _, _ in audio })
   defer { output.stop(keeping: nil) }
   let track = try song()
   output.prepare(track)
   try await eventually { output.nativeReady }
-  #expect(website.prepared == nil)
   output.stop(keeping: track)
   var elapsed = 0.0
   var ended = false
@@ -151,22 +268,27 @@ private func silence() throws -> Data {
   }
   try await eventually { elapsed > 0.1 }
   #expect(elapsed < 2)
-  #expect(website.started == nil)
 }
 
 @Test @MainActor func signingOutInvalidatesPreparedAudio() async throws {
   let audio = try silence()
-  let website = Website()
-  let output = AudioOutput(website: website, signedIn: { website.signedIn }, load: { _ in audio })
+  let account = AccountStub()
+  let output = AudioOutput(account: account, load: { _, _ in audio })
   defer { output.stop(keeping: nil) }
   let track = try song()
   output.prepare(track)
   try await eventually { output.nativeReady }
-  website.signedIn = false
+  account.connected = false
   output.stop(keeping: track)
-  output.start(track, position: 0, volume: 0) { _ in }
-  #expect(website.started == track)
+  var cancelled = false
+  output.start(track, position: 0, volume: 0) { event in
+    if case .cancelled = event { cancelled = true }
+    if case .playing = event { Issue.record("Signed-out account started playback") }
+  }
   #expect(!output.nativeReady)
+  let ready = try #require(account.waiting)
+  ready(.failure(CancellationError()))
+  #expect(cancelled)
 }
 
 @Test func onlyCompleteBoundedAudioEntersMemory() throws {

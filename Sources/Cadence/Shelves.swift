@@ -60,7 +60,10 @@ struct CollectionTile: View {
     .help(link.title)
     .contextMenu {
       if let url = link.playlistURL {
-        Button("Open in YouTube Music", systemImage: "play.rectangle") { workspace.openMusic(url) }
+        Button("Copy Link", systemImage: "link") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        }
       }
     }
   }
