@@ -82,6 +82,11 @@ public enum Phase: Equatable, Sendable {
   private let account: any AccountPlayback
   private var attached = false
   @ObservationIgnored private var shuffledRestart: Int?
+  @ObservationIgnored public var preloadingSuspended = false {
+    didSet {
+      if oldValue != preloadingSuspended { refreshPreparation() }
+    }
+  }
   private var requested = false
   // A ranking request may span a track change, but never a replacement queue.
   public private(set) var queueID = UUID()
@@ -298,6 +303,7 @@ public enum Phase: Equatable, Sendable {
   private func refreshPreparation() {
     // During account restoration the pending page belongs to the current track.
     guard attached else { return }
+    if preloadingSuspended { return account.prepare(nil) }
     if loop == .track { return account.prepare(current) }
     guard canAdvance else { return account.prepare(nil) }
     let next = cursor + 1

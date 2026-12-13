@@ -68,6 +68,8 @@ enum TrackSource {
   let lyrics = LyricsStore()
   let playback: MusicOutput
   let player: Player
+  private let pressure = DispatchSource.makeMemoryPressureSource(
+    eventMask: [.normal, .warning, .critical], queue: .main)
 
   init(account: Account = Account(), library: Library = Library()) {
     self.account = account
@@ -77,7 +79,28 @@ enum TrackSource {
       editor?.reset()
       player?.disconnectAccount()
     }
+    pressure.setEventHandler { [weak self] in
+      guard let self else { return }
+      handleMemoryPressure(pressure.data)
+    }
+    pressure.activate()
   }
+
+  func handleMemoryPressure(_ level: DispatchSource.MemoryPressureEvent) {
+    if level.contains(.warning) || level.contains(.critical) {
+      Artwork.purgeCache()
+      cached.removeAll()
+      recent.removeAll()
+      account.profile?.clearPreviews()
+      artists.discardCachedSongs()
+    }
+    if level.contains(.critical) {
+      player.preloadingSuspended = true
+    } else if level.contains(.normal) {
+      player.preloadingSuspended = false
+    }
+  }
+
   var route: Route = .section(.home)
   var forYou = false
   var librarySection = LibrarySection.playlists

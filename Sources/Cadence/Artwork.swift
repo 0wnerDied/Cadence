@@ -3,13 +3,16 @@ import SwiftUI
 
 @MainActor private final class CoverCache {
   static let shared = CoverCache()
-  private let images = NSCache<NSString, CGImage>()
+  private let byteLimit = 24 * 1024 * 1024
+  private let countLimit = 512
+  private var images: [Cover: CGImage] = [:]
+  private var order: [Cover] = []
+  private var bytes = 0
   private let session: URLSession
   private typealias Load = Task<CGImage?, Never>
   private var pending: [Cover: (task: Load, readers: Int)] = [:]
 
   init() {
-    images.totalCostLimit = 24 * 1024 * 1024
     let config = URLSessionConfiguration.ephemeral
     config.httpMaximumConnectionsPerHost = 6
     config.timeoutIntervalForRequest = 15
@@ -19,7 +22,31 @@ import SwiftUI
   }
 
   func cached(_ cover: Cover) -> CGImage? {
-    images.object(forKey: cover.key)
+    images[cover]
+  }
+
+  func purge() {
+    images.removeAll()
+    order.removeAll()
+    bytes = 0
+  }
+
+  private func retain(_ image: CGImage, for cover: Cover) {
+    guard image.bytesPerRow > 0, image.height <= byteLimit / image.bytesPerRow,
+      images[cover] == nil
+    else { return }
+    let cost = image.height * image.bytesPerRow
+    // Evict before insertion. Cache hits on the scrolling path only need a lookup.
+    for key in order {
+      if bytes <= byteLimit - cost, images.count < countLimit { break }
+      if let old = images.removeValue(forKey: key) {
+        bytes -= old.height * old.bytesPerRow
+      }
+    }
+    order.removeFirst(order.count - images.count)
+    order.append(cover)
+    images[cover] = image
+    bytes += cost
   }
 
   func image(at cover: Cover) async -> CGImage? {
@@ -50,9 +77,7 @@ import SwiftUI
     }
     guard pending[cover]?.task == task else { return image }
     pending[cover] = nil
-    if let image {
-      images.setObject(image, forKey: cover.key, cost: image.height * image.bytesPerRow)
-    }
+    if let image { retain(image, for: cover) }
     return image
   }
 
@@ -80,7 +105,6 @@ import SwiftUI
 private struct Cover: Hashable, Sendable {
   let url: URL
   let pixels: Int
-  var key: NSString { "\(pixels):\(url.absoluteString)" as NSString }
 
   var resized: Cover? {
     guard url.scheme == "https",
@@ -102,6 +126,8 @@ private struct Cover: Hashable, Sendable {
 
 struct Artwork: View {
   enum Kind { case cover, artist, avatar }
+
+  static func purgeCache() { CoverCache.shared.purge() }
 
   @Environment(\.palette) private var palette
   @Environment(\.displayScale) private var scale

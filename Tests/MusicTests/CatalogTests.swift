@@ -287,6 +287,11 @@ import Testing
   for _ in 1..<songs.count { player.next() }
   let first = try #require(output.prepared)
   #expect(first != player.current)
+  player.preloadingSuspended = true
+  #expect(output.prepared == nil)
+  #expect(player.phase == .playing)
+  player.preloadingSuspended = false
+  #expect(output.prepared == first)
   player.toggle()
   player.toggle()
   output.event?(.ended)

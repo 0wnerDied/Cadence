@@ -37,11 +37,13 @@ enum ArtistLimit: Int, CaseIterable {
   @ObservationIgnored private var loading: Task<Void, Never>?
   @ObservationIgnored private var saved: (Browse, ArtistSongs)?
 
+  func discardCachedSongs() { saved = nil }
+
   func reset() {
     loading?.cancel()
     loading = nil
     selection = nil
-    saved = nil
+    discardCachedSongs()
     message = nil
   }
 
