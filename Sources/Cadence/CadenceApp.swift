@@ -17,6 +17,7 @@ struct CadenceApp: App {
         .environment(workspace.player)
         .preferredColorScheme(appearance.scheme)
         .frame(minWidth: 900, minHeight: 610)
+        .background { HideOnClose().allowsHitTesting(false) }
         .onAppear {
           workspace.player.enableMediaKeys()
           NSApp.setActivationPolicy(.regular)
@@ -107,4 +108,19 @@ struct CadenceApp: App {
     Button("Lyrics") { workspace.toggle(.lyrics) }.keyboardShortcut(
       "l", modifiers: [.command, .shift])
   }
+}
+
+private struct HideOnClose: NSViewRepresentable {
+  final class Anchor: NSView {
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      guard let button = window?.standardWindowButton(.closeButton) else { return }
+      // Keep the SwiftUI scene and playback view alive for both Close and ⌘W.
+      button.target = NSApp
+      button.action = #selector(NSApplication.hide(_:))
+    }
+  }
+
+  func makeNSView(context: Context) -> Anchor { Anchor() }
+  func updateNSView(_ view: Anchor, context: Context) {}
 }
