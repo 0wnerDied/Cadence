@@ -16,6 +16,12 @@ import SwiftUI
     case file = "Lyricify / LRC"
   }
 
+  private enum Lookup: Sendable {
+    case requestYouTube
+    case found(Lyrics, Source)
+    case unavailable(Error?)
+  }
+
   enum State {
     case loading
     case loaded(Lyrics, Source)
@@ -44,27 +50,56 @@ import SwiftUI
   }
 
   func load(_ key: Request, client: MusicClient) async {
-    guard revision == key.revision else { return }
+    guard !Task.isCancelled, revision == key.revision else { return }
     if request == key, source != nil { return }
     if request?.track.id != key.track.id { offset = 0 }
     if request?.track.id == key.track.id, source == .file { return }
     request = key
     state = .loading
-    do {
-      if key.match,
-        let timed = try? await client.matchedLyrics(for: key.track, duration: key.duration)
-      {
+    await withTaskGroup(of: Lookup.self) { group in
+      defer { group.cancelAll() }
+      let match = key.match && key.duration.isFinite && key.duration > 0
+      if match {
+        group.addTask {
+          guard let timed = try? await client.matchedLyrics(for: key.track, duration: key.duration)
+          else { return .requestYouTube }
+          return .found(.synced(timed), .lrclib)
+        }
+      }
+
+      // A fast match saves both YouTube requests. A miss starts them immediately.
+      group.addTask {
+        if match { try? await Task.sleep(for: .milliseconds(200)) }
+        return .requestYouTube
+      }
+
+      var requested = false
+      var unavailable = State.empty
+      for await result in group {
         guard !Task.isCancelled, request == key, revision == key.revision else { return }
-        state = .loaded(.synced(timed), .lrclib)
+        switch result {
+        case .requestYouTube:
+          guard !requested else { continue }
+          requested = true
+          group.addTask {
+            do {
+              let lyrics = try await client.lyrics(for: key.track)
+              return lyrics.map { .found($0, .youtube) } ?? .unavailable(nil)
+            } catch {
+              return .unavailable(error)
+            }
+          }
+        case .found(let lyrics, let source):
+          state = .loaded(lyrics, source)
+          if case .synced = lyrics { return }
+        case .unavailable(let error):
+          if let error { unavailable = .failed(error.localizedDescription) }
+        }
+      }
+      guard !Task.isCancelled, request == key, revision == key.revision, source == nil else {
         return
       }
-      try Task.checkCancellation()
-      let lyrics = try await client.lyrics(for: key.track)
-      guard !Task.isCancelled, request == key, revision == key.revision else { return }
-      state = lyrics.map { .loaded($0, .youtube) } ?? .empty
-    } catch {
-      guard !Task.isCancelled, request == key, revision == key.revision else { return }
-      state = .failed(error.localizedDescription)
+      state = unavailable
     }
   }
 
