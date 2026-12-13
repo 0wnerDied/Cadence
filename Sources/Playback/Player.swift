@@ -82,6 +82,8 @@ public enum Phase: Equatable, Sendable {
   private let account: any AccountPlayback
   private var attached = false
   private var requested = false
+  // A ranking request may span a track change, but never a replacement queue.
+  public private(set) var queueID = UUID()
   public private(set) var generation = UUID()
   @ObservationIgnored private var selection: Task<Void, Never>?
   @ObservationIgnored private var deadline: Task<Void, Never>?
@@ -111,6 +113,7 @@ public enum Phase: Equatable, Sendable {
 
   public func play(_ tracks: [Track], at offset: Int = 0) {
     guard tracks.indices.contains(offset) else { return }
+    queueID = UUID()
     queue = tracks
     resetOrder(startingAt: offset)
     load()
@@ -138,25 +141,30 @@ public enum Phase: Equatable, Sendable {
     }
   }
 
+  public enum QueuePosition: Sendable { case next, end }
+
   public func enqueue(_ track: Track, next: Bool = false) {
-    if queue.isEmpty {
-      play([track])
-      return
-    }
-    insert(track, next: next)
+    enqueue([track], at: next ? .next : .end)
+  }
+
+  public func enqueue(_ tracks: [Track], at position: QueuePosition = .end) {
+    guard !tracks.isEmpty else { return }
+    guard !queue.isEmpty else { return play(tracks) }
+    insert(tracks, at: position)
     refreshPreparation()
     updateNowPlaying()
   }
 
-  private func insert(_ track: Track, next: Bool) {
-    let offset = next ? index + 1 : queue.count
-    queue.insert(track, at: offset)
-    if shuffle && next {
-      var order = playOrder.map { $0 >= offset ? $0 + 1 : $0 }
-      order.insert(offset, at: cursor + 1)
+  private func insert(_ tracks: [Track], at position: QueuePosition) {
+    let offset = position == .next ? index + 1 : queue.count
+    queue.insert(contentsOf: tracks, at: offset)
+    if shuffle && position == .next {
+      // Remap existing occurrences once. Insert the batch in ranking order.
+      var order = playOrder.map { $0 >= offset ? $0 + tracks.count : $0 }
+      order.insert(contentsOf: offset..<(offset + tracks.count), at: cursor + 1)
       playOrder = order
     } else {
-      playOrder.append(playOrder.count)
+      playOrder.append(contentsOf: playOrder.count..<queue.count)
     }
   }
 
@@ -205,6 +213,7 @@ public enum Phase: Equatable, Sendable {
   }
 
   public func clearQueue() {
+    queueID = UUID()
     requested = false
     detachItem()
     queue = []
@@ -343,7 +352,7 @@ public enum Phase: Equatable, Sendable {
       if requested { phase = .buffering }
     case .changed(let track):
       guard track.id != current?.id else { return }
-      insert(track, next: true)
+      insert([track], at: .next)
       cursor += 1
       timeline.elapsed = 0
       timeline.duration = 0

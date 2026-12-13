@@ -88,6 +88,7 @@ struct MainWindow: View {
       reduceMotion ? nil : .easeInOut(duration: 0.18), value: workspace.playback.showingSite
     )
     .modifier(AccountEditPresentation())
+    .overlay(alignment: .bottom) { QueueConfirmation() }
     .focusEffectDisabled(!workspace.keyboardNavigation)
     .onKeyPress(.tab) {
       workspace.keyboardNavigation = true
@@ -98,7 +99,7 @@ struct MainWindow: View {
       if !connected { workspace.forgetAccountViews() }
     }
     .alert(
-      "Could not play top songs",
+      "Could not load top songs",
       isPresented: Binding(
         get: { workspace.artists.message != nil },
         set: { if !$0 { workspace.artists.message = nil } }

@@ -231,6 +231,54 @@ import Testing
   #expect(defaults.data(forKey: "likedTracks") == truncated)
 }
 
+@Test @MainActor func restoresBatchEditsInShuffledPlaybackOrder() throws {
+  final class PausedOutput: AccountPlayback {
+    func start(
+      _ track: Track, position: Double, volume: Double,
+      notify: @escaping @MainActor (AccountEvent) -> Void
+    ) {
+      Issue.record("Editing a paused queue started playback")
+    }
+    func play() { Issue.record("Editing a paused queue resumed playback") }
+    func pause() {}
+    func seek(to seconds: Double) {}
+    func setVolume(_ volume: Double) {}
+    func prepare(_ track: Track?) {}
+    func stop(keeping track: Track?) {}
+  }
+
+  let suite = "CadenceTests-" + UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let saved = """
+    {"queue":[
+      {"id":"yKNxeF4KMsY","title":"Yellow","artist":"Coldplay"},
+      {"id":"YhiQDARUJ7Y","title":"甲乙丙丁","artist":"李佳薇"},
+      {"id":"dvgZkm1xWPE","title":"Viva la Vida","artist":"Coldplay"}
+    ],"order":[2,0,1],"index":0,"shuffle":true,"loop":"track",
+    "volume":0.5,"elapsed":41,"duration":260}
+    """
+  defaults.set(Data(saved.utf8), forKey: "lastPlayback")
+  func open() -> Player {
+    Player(client: MusicClient(), library: Library(defaults: defaults), account: PausedOutput())
+  }
+
+  let player = open()
+  let original = player.queue
+  try #require(original.count == 3)
+  player.enqueue([original[0], original[2]])
+  player.enqueue([original[2], original[1]], at: .next)
+  player.shutdown()
+
+  let restored = open()
+  let titles = restored.playOrder.map { restored.queue[$0].title }
+  #expect(
+    titles == ["Viva la Vida", "Yellow", "Viva la Vida", "甲乙丙丁", "甲乙丙丁", "Yellow", "Viva la Vida"])
+  #expect(restored.current == original[0])
+  #expect(restored.timeline.elapsed == 41)
+  #expect(restored.shuffle && restored.loop == .track)
+}
+
 @Test @MainActor func persistsSearchesIndependentlyOfListeningHistory() throws {
   let suite = "CadenceTests-" + UUID().uuidString
   let defaults = try #require(UserDefaults(suiteName: suite))

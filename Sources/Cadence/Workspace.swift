@@ -98,6 +98,13 @@ enum TrackSource {
   var panel: Panel?
   var nowPlaying: Panel?
   var musicPage: MusicPage?
+  var queueNotice: QueueNotice?
+
+  func enqueue(_ tracks: [Track], at position: Player.QueuePosition) {
+    guard !tracks.isEmpty, !player.queue.isEmpty else { return }
+    player.enqueue(tracks, at: position)
+    queueNotice = QueueNotice(position: position, count: tracks.count, queueID: player.queueID)
+  }
 
   func expandPlayer() {
     guard player.current != nil else { return }

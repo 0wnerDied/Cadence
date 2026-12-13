@@ -212,6 +212,7 @@ struct TrackList: View {
 }
 
 struct PlayActions: View {
+  @Environment(Workspace.self) private var workspace
   @Environment(Player.self) private var player
   let tracks: [Track]
   var body: some View {
@@ -232,6 +233,15 @@ struct PlayActions: View {
         Label("Shuffle", systemImage: "shuffle")
       }
       .actionButton()
+      if !player.queue.isEmpty {
+        Menu {
+          QueueOptions { workspace.enqueue(tracks, at: $0) }
+        } label: {
+          Label("Queue Options", systemImage: "text.badge.plus")
+        }
+        .menuStyle(.button).menuIndicator(.hidden)
+        .iconButton().help("Queue Options")
+      }
     }
     .disabled(tracks.isEmpty)
   }

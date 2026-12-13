@@ -9,21 +9,7 @@ struct ArtistActions: View {
   var body: some View {
     HStack(spacing: 9) {
       ForEach(ArtistLimit.allCases, id: \.self) { limit in
-        let busy = workspace.artists.selection == .init(artist: artist.browse, limit: limit)
-        Button {
-          workspace.artists.play(limit, by: artist, in: workspace)
-        } label: {
-          HStack(spacing: 6) {
-            if busy {
-              ProgressView().controlSize(.mini)
-            } else {
-              Image(systemName: "play.fill").imageScale(.small)
-            }
-            Text(limit.title)
-          }
-        }
-        .actionButton(prominent: limit == .fifty)
-        .disabled(busy)
+        TopSongsButton(artist: artist, limit: limit)
       }
       Button {
         workspace.visit(.artistSongs(artist))
@@ -36,6 +22,72 @@ struct ArtistActions: View {
       .actionButton()
     }
     .fixedSize()
+  }
+}
+
+private struct TopSongsButton: View {
+  @Environment(Workspace.self) private var workspace
+  @Environment(Player.self) private var player
+  @Environment(\.palette) private var palette
+  let artist: CollectionLink
+  let limit: ArtistLimit
+
+  private func perform(_ action: ArtistLibrary.Action) {
+    workspace.artists.perform(action, limit: limit, by: artist, in: workspace)
+  }
+
+  var body: some View {
+    let empty = player.queue.isEmpty
+    let prominent = limit == .fifty
+    let foreground = prominent ? palette.onAction : Color.primary
+    let hint: LocalizedStringKey = empty ? "Play" : "Add to End of Queue"
+    let selection = workspace.artists.selection
+    let busy = selection == .init(artist: artist.browse, limit: limit)
+    let height: CGFloat = palette.theme == .apple ? 32 : 36
+    HStack(spacing: 0) {
+      Button {
+        perform(empty ? .play : .enqueue(.end))
+      } label: {
+        HStack(spacing: 6) {
+          if busy {
+            ProgressView().controlSize(.mini)
+          } else {
+            Image(systemName: empty ? "play.fill" : "plus").imageScale(.small)
+          }
+          Text(limit.title)
+        }
+        .padding(.leading, 14).padding(.trailing, empty ? 14 : 10)
+        .frame(height: height).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .help(hint)
+      .accessibilityLabel(limit.title)
+      .accessibilityHint(hint)
+      if !empty {
+        Rectangle().fill(.foreground).opacity(0.28).frame(width: 1, height: 14)
+        Menu {
+          QueueOptions { perform(.enqueue($0)) }
+          Divider()
+          Button("Replace Queue and Play", systemImage: "play.fill") { perform(.play) }
+        } label: {
+          Image(systemName: "chevron.down")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(foreground)
+            .frame(width: height + 2, height: height)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .tint(foreground)
+        .accessibilityLabel(limit.title)
+        .accessibilityHint("Queue Options")
+        .help("Queue Options")
+      }
+    }
+    .font(.body.weight(palette.theme == .spotify ? .bold : .medium))
+    .foregroundStyle(foreground)
+    .controlSurface(prominent ? .prominent : .secondary)
+    .disabled(selection != nil)
+    .opacity(selection != nil && !busy ? 0.55 : 1)
   }
 }
 

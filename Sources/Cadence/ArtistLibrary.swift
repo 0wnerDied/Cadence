@@ -1,4 +1,5 @@
 import Music
+import Playback
 import SwiftUI
 
 enum ArtistLimit: Int, CaseIterable {
@@ -7,13 +8,25 @@ enum ArtistLimit: Int, CaseIterable {
 
   var title: LocalizedStringKey {
     switch self {
-    case .fifty: "Play Top 50"
-    case .hundred: "Play Top 100"
+    case .fifty: "Top 50"
+    case .hundred: "Top 100"
     }
   }
 }
 
 @MainActor @Observable final class ArtistLibrary {
+  enum Action {
+    case play
+    case enqueue(Player.QueuePosition)
+
+    @MainActor func revision(in player: Player) -> UUID {
+      switch self {
+      case .play: player.generation
+      case .enqueue: player.queueID
+      }
+    }
+  }
+
   struct Selection: Equatable {
     let artist: Browse
     let limit: ArtistLimit
@@ -21,12 +34,12 @@ enum ArtistLimit: Int, CaseIterable {
 
   private(set) var selection: Selection?
   var message: String?
-  @ObservationIgnored private var playing: Task<Void, Never>?
+  @ObservationIgnored private var loading: Task<Void, Never>?
   @ObservationIgnored private var saved: (Browse, ArtistSongs)?
 
   func reset() {
-    playing?.cancel()
-    playing = nil
+    loading?.cancel()
+    loading = nil
     selection = nil
     saved = nil
     message = nil
@@ -45,17 +58,19 @@ enum ArtistLimit: Int, CaseIterable {
     saved = (artist.browse, list)
   }
 
-  func play(_ limit: ArtistLimit, by artist: CollectionLink, in workspace: Workspace) {
-    playing?.cancel()
+  func perform(
+    _ action: Action, limit: ArtistLimit, by artist: CollectionLink, in workspace: Workspace
+  ) {
+    guard selection == nil else { return }
     selection = Selection(artist: artist.browse, limit: limit)
     let player = workspace.player
-    let original = player.generation
-    playing = Task { [weak self, weak workspace] in
+    let original = action.revision(in: player)
+    loading = Task { [weak self, weak workspace] in
       guard let self, let workspace else { return }
       defer {
         if !Task.isCancelled {
           selection = nil
-          playing = nil
+          loading = nil
         }
       }
       do {
@@ -64,17 +79,23 @@ enum ArtistLimit: Int, CaseIterable {
           try await list.loadNext(using: player.client)
         }
         try Task.checkCancellation()
-        guard player.generation == original else { return }
+        guard action.revision(in: player) == original else { return }
         remember(list, for: artist)
         let count = min(limit.rawValue, list.rankedCount)
         guard count > 0 else {
           throw MusicError.unavailable(String(interface: "No top songs available."))
         }
-        player.shuffle = false
-        if player.loop == .track { player.loop = .off }
-        player.play(Array(list.tracks.prefix(count)))
+        let tracks = Array(list.tracks.prefix(count))
+        switch action {
+        case .play:
+          player.shuffle = false
+          if player.loop == .track { player.loop = .off }
+          player.play(tracks)
+        case .enqueue(let position):
+          workspace.enqueue(tracks, at: position)
+        }
       } catch {
-        if !Task.isCancelled && player.generation == original {
+        if !Task.isCancelled && action.revision(in: player) == original {
           message = error.localizedDescription
         }
       }

@@ -187,21 +187,18 @@ struct ShelfView: View, Equatable {
     }
   }
 
+  private var hasArtistActions: Bool {
+    guard shelf.songList, case .music(.collection(let link)) = workspace.route else { return false }
+    return link.isArtist
+  }
+
   private func header(count: Int, visible: Int, tracks: [Track] = []) -> some View {
     let index = position ?? 0
     return HStack(spacing: 10) {
       Text(verbatim: shelf.title).font(palette.theme.title).lineLimit(1)
-      if !tracks.isEmpty {
-        Button("Play", systemImage: "play.fill") {
-          if case .music(.collection(let artist)) = workspace.route, artist.isArtist,
-            shelf.songList
-          {
-            workspace.artists.play(.fifty, by: artist, in: workspace)
-          } else {
-            player.play(tracks)
-          }
-        }
-        .iconButton(prominent: true).help("Play")
+      if !tracks.isEmpty && !hasArtistActions {
+        Button("Play", systemImage: "play.fill") { player.play(tracks) }
+          .iconButton(prominent: true).help("Play")
       }
       Spacer()
       if let target = shelf.destination {
